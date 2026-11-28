@@ -59,23 +59,56 @@ select.btn{min-width:0;max-width:34vw;flex:0 1 auto}
 input[type=color]{width:46px;height:32px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none;cursor:pointer}
 .edge{cursor:pointer}
 .edel{cursor:pointer}
-@media (max-width:640px){
- .stats{top:calc(env(safe-area-inset-top,0px) + 54px);bottom:auto;min-width:0;font-size:12px;padding:6px 9px}
- .ed{width:calc(100% - 16px);max-height:46vh}
+.bar{flex-wrap:wrap}
+.bar button.btn{flex:0 0 auto;white-space:nowrap;min-width:40px}
+.box select.btn{max-width:none;flex:0 0 auto}
+.kv{align-items:center;gap:8px}
+.brk{display:none}
+.btn svg{width:18px;height:18px;vertical-align:-4px}
+.sh{display:none}
+.stats i{font-style:normal}
+input[type=checkbox]{accent-color:var(--acc);width:18px;height:18px;flex:0 0 auto}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#cv.pt,#cv.pt *{cursor:crosshair}
+#ov{pointer-events:none}
+/* компактный режим: телефоны и низкие экраны. Рабочая область не перекрывается панелями */
+@media (max-width:640px),(max-height:500px){
+ #cv{top:var(--ct,0px);left:var(--cl,0px);width:calc(100% - var(--cl,0px));height:calc(100% - var(--ct,0px) - var(--cb,0px))}
  .hm{display:none}
- select.btn{flex:1 1 0;max-width:none}
+ .btn{padding:7px 9px;min-height:44px}
+ .bar button.btn{min-width:44px}
+ .bar select.btn{flex:1 1 0;max-width:none;width:0}
+ .stats{left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 60px);display:flex;flex-wrap:wrap;justify-content:center;gap:0 10px;min-width:0;font-size:12px;padding:4px 8px}
+ .stats div{gap:4px;white-space:nowrap}
+ .stats .lg{display:none}.stats .sh{display:inline}
  .zoom{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);transform:none;flex-direction:row;right:8px}
- body.edon .zoom{display:none}
- .btn{padding:7px 9px}
+ .zoom .btn{width:44px}
+ .ed{width:calc(100% - 16px);max-height:46vh}
+ body.edon .zoom,body.edon .stats{display:none}
+ .seg button,.ed select.btn{min-height:44px}
+ .x{min-width:44px;min-height:40px}
+ #toast{top:calc(var(--ct,60px) + 6px);width:max-content}
+}
+@media (max-width:640px){
+ .brk{display:block;flex-basis:100%;height:0;margin-top:-6px}
+ .bar .sp{display:block}
+}
+@media (max-height:500px) and (min-width:520px) and (orientation:landscape){
+ .brk{display:none}
+ .stats{right:auto;max-width:calc(100% - 290px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+ .ed{width:min(300px,46%);max-height:calc(100% - 70px)}
+ .bar select.btn{flex:1 1 90px}
 }
 </style>
 </head>
 <body>
-<svg id="cv"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7384"/></marker><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f5c518"/></marker></defs><g id="vp"></g></svg>
+<svg id="cv"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7384"/></marker><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f5c518"/></marker></defs><g id="vp"><g id="sc"></g><g id="ov"></g></g></svg>
 <div class="bar">
   <select id="sel" class="btn" aria-label="Древо"></select>
   <button class="btn" id="add" title="Новое древо">+<span class="hm"> Древо</span></button>
   <button class="btn d" id="del" title="Удалить это древо" aria-label="Удалить древо">🗑</button>
+  <span class="brk"></span>
+  <button class="btn" id="fb" title="Отдельная ветка, пока не подключённая к корню">+ Ветка</button>
   <span class="sp"></span>
   <button class="btn" id="sv" title="Сохранить в браузере">💾<span class="hm"> Сохранить</span></button>
   <button class="btn" id="dat">JSON</button>
@@ -97,18 +130,33 @@ input[type=color]{width:46px;height:32px;padding:0;border:1px solid var(--bd);bo
 <script>
 (function(){
 var KEY='project_tree_v1';
-var NW=160,NH=46,GX=190,GY=100;
-var sel=null,selE=null,conn=null,view={x:0,y:0,k:1};
+var NW=160,NH=46,GX=190,GY=100,HX=230,HY=70;
+var FMT='pt-2',CULL=250,loadFail=false,noAuto=false;
+var sel=null,selE=null,conn=null,view={x:0,y:0,k:1};  /* conn: {id,port:'in'|'out'} — начатое соединение */
 var $=function(s){return document.querySelector(s)};
 var ST={plan:'В плане',work:'В работе',done:'Готово'};
 var DC={plan:'#8a93a6',work:'#f5c518',done:'#3ddc84',acc:'#f5c518'};
 function uid(){return Math.random().toString(36).slice(2,9)}
-function mkTree(name){var r={id:'n'+uid(),idx:1,t:name,d:'',s:'plan',p:null,x:0,y:0,bx:0,by:0};var n={};n[r.id]=r;return{id:'t'+uid(),name:name,next:2,n:n}}
-function fresh(){var t=mkTree('Мой проект');return{trees:[t],cur:t.id,rules:true,branchDrag:true,colors:JSON.parse(JSON.stringify(DC)),arrows:true,so:'bottom',si:'top'}}
-function load(){try{var v=localStorage.getItem(KEY);if(v)return clean(JSON.parse(v))}catch(e){}return null}
+function has(o,k){return Object.prototype.hasOwnProperty.call(o,k)}
+function mkTree(name){var r={id:'n'+uid(),idx:1,t:name,d:'',s:'plan',p:null,x:0,y:0,bx:0,by:0};var n={};n[r.id]=r;return{id:'t'+uid(),name:name,next:2,n:n,root:r.id}}
+function fresh(){var t=mkTree('Мой проект');return{ver:FMT,trees:[t],cur:t.id,rules:true,branchDrag:true,colors:JSON.parse(JSON.stringify(DC)),arrows:true,so:'bottom',si:'top'}}
+/* Загрузка. Перед переходом на новый формат исходная строка копируется в KEY_backup */
+function load(){
+  var v=null;
+  try{
+    v=localStorage.getItem(KEY);if(!v)return null;
+    var o=JSON.parse(v),r=clean(o);
+    if(o.ver!==FMT){try{if(!localStorage.getItem(KEY+'_backup'))localStorage.setItem(KEY+'_backup',v)}catch(e){}}
+    return r;
+  }catch(e){
+    if(v){loadFail=true;try{localStorage.setItem(KEY+'_corrupt',v)}catch(_){noAuto=true}}
+    return null;
+  }
+}
 function clean(o){
   if(!o||!Array.isArray(o.trees)||!o.trees.length)throw 0;
-  var SD={top:1,bottom:1,left:1,right:1},HX=/^#[0-9a-fA-F]{6}$/,ID=/^[A-Za-z0-9_-]{1,40}$/,num=function(v){v=+v;return isFinite(v)?v:0};
+  var SD={top:1,bottom:1,left:1,right:1},HEX=/^#[0-9a-fA-F]{6}$/,ID=/^(?!__proto__$)[A-Za-z0-9_-]{1,40}$/,num=function(v){v=+v;return isFinite(v)?v:0};
+  var side=function(v){return has(SD,v)?v:''};
   var trees=o.trees.slice(0,200).map(function(t){
     if(!t||!ID.test(t.id)||!t.n||typeof t.n!=='object')throw 0;
     var n={},max=1,lay=false,ks=Object.keys(t.n).slice(0,5000);
@@ -116,19 +164,27 @@ function clean(o){
     ks.forEach(function(k){
       var m=t.n[k];if(!m||!ID.test(k))throw 0;
       if(typeof m.x!=='number'||typeof m.y!=='number')lay=true;
-      n[k]={id:k,idx:Math.max(1,Math.floor(num(m.idx))||1),t:String(m.t||'Без названия').slice(0,200),d:String(m.d||'').slice(0,5000),s:ST[m.s]?m.s:'plan',p:(m.p&&ID.test(m.p))?m.p:null,x:num(m.x),y:num(m.y),bx:num(m.bx),by:num(m.by),so:SD[m.so]?m.so:'',si:SD[m.si]?m.si:''};
+      n[k]={id:k,idx:Math.max(1,Math.floor(num(m.idx))||1),t:String(m.t||'Без названия').slice(0,200),d:String(m.d||'').slice(0,5000),s:has(ST,m.s)?m.s:'plan',p:(m.p&&ID.test(m.p))?m.p:null,x:num(m.x),y:num(m.y),bx:num(m.bx),by:num(m.by),so:side(m.so),si:side(m.si)};
       max=Math.max(max,n[k].idx);
     });
-    ks.forEach(function(k){var m=n[k];if(m.p&&!n[m.p])m.p=null;var c=0,q=m;while(q.p&&c++<6000)q=n[q.p];if(c>=6000)m.p=null});
-    var tr={id:t.id,name:String(t.name||'Древо').slice(0,100),next:Math.max(max+1,Math.floor(num(t.next))),n:n};
-    if(lay)autoLayout(tr);
+    /* ссылки на несуществующих родителей и петли — за один проход, без долгих циклов */
+    ks.forEach(function(k){var m=n[k];if(m.p&&!has(n,m.p))m.p=null});
+    var seen=Object.create(null);
+    ks.forEach(function(k){
+      var path=[],q=n[k];
+      while(q&&!seen[q.id]){seen[q.id]=1;path.push(q);var nx=q.p?n[q.p]:null;if(nx&&seen[nx.id]===1){q.p=null;nx=null}q=nx}
+      path.forEach(function(m){seen[m.id]=2});
+    });
+    var tr={id:t.id,name:String(t.name||'Древо').slice(0,100),next:Math.max(max+1,Math.floor(num(t.next))),n:n,root:(t.root&&ID.test(t.root)&&has(n,t.root))?t.root:null};
+    var m0=mainRoot(tr);tr.root=m0?m0.id:null;
+    if(lay)autoLayout(tr,has(SD,o.so)?o.so:'bottom');
     return tr;
   });
   var cur=trees.some(function(t){return t.id===o.cur})?o.cur:trees[0].id;
-  var c=o.camera,cam=(c&&isFinite(+c.x)&&isFinite(+c.y)&&+c.k>0.05)?{x:+c.x,y:+c.y,k:+c.k}:null;
-  var cc=o.colors||{},so0=SD[o.so]?o.so:'bottom',si0=(SD[o.si]&&o.si!==so0)?o.si:(so0==='top'?'bottom':'top');
-  var colors={};['plan','work','done','acc'].forEach(function(k){colors[k]=HX.test(cc[k])?cc[k]:DC[k]});
-  return{trees:trees,cur:cur,rules:o.rules!==false,branchDrag:o.branchDrag!==false,camera:cam,colors:colors,arrows:o.arrows!==false,so:so0,si:si0};
+  var c=o.camera,cam=(c&&isFinite(+c.x)&&isFinite(+c.y)&&+c.k>0.05)?{x:+c.x,y:+c.y,k:Math.min(3,+c.k)}:null;
+  var cc=o.colors||{},so0=side(o.so)||'bottom',si0=(side(o.si)&&o.si!==so0)?o.si:(so0==='top'?'bottom':'top');
+  var colors={};['plan','work','done','acc'].forEach(function(k){colors[k]=HEX.test(cc[k])?cc[k]:DC[k]});
+  return{ver:FMT,trees:trees,cur:cur,rules:o.rules!==false,branchDrag:o.branchDrag!==false,camera:cam,colors:colors,arrows:o.arrows!==false,so:so0,si:si0};
 }
 var S=load()||fresh();
 var dirty=false;
@@ -136,24 +192,46 @@ function updDirty(){var b=$('#sv');if(b)b.classList.toggle('p',dirty)}
 function save(){dirty=true;updDirty()}
 function lum(h){return(.299*parseInt(h.slice(1,3),16)+.587*parseInt(h.slice(3,5),16)+.114*parseInt(h.slice(5,7),16))/255}
 function applyColors(){var c=S.colors||DC,st=document.documentElement.style;['plan','work','done','acc'].forEach(function(k){st.setProperty('--'+k,c[k])});st.setProperty('--accink',lum(c.acc)>.55?'#15120a':'#ffffff')}
-function persist(){try{S.camera={x:view.x,y:view.y,k:view.k};localStorage.setItem(KEY,JSON.stringify(S));dirty=false;updDirty();return true}catch(e){return false}}
+function persist(){try{S.camera={x:view.x,y:view.y,k:view.k};localStorage.setItem(KEY,JSON.stringify(S));dirty=false;noAuto=false;updDirty();return true}catch(e){return false}}
 function T(){return S.trees.filter(function(t){return t.id===S.cur})[0]||S.trees[0]}
 function all(t){return Object.keys(t.n).map(function(k){return t.n[k]})}
-function kids(t,id){return all(t).filter(function(n){return n.p===id}).sort(function(a,b){return a.idx-b.idx})}
-function anc(t,n){var a=[],c=0;while(n.p&&t.n[n.p]&&c++<3000){n=t.n[n.p];a.push(n)}return a}
-function desc(t,n){var o=[];kids(t,n.id).forEach(function(c){o.push(c);o=o.concat(desc(t,c))});return o}
-function toast(m){var e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove('on')},2600)}
-function autoLayout(t){
-  var leaf=0;
-  function go(n,d){var k=kids(t,n.id);if(!k.length){n.x=leaf++*GX;n.y=d*GY;return}k.forEach(function(c){go(c,d+1)});n.x=(k[0].x+k[k.length-1].x)/2;n.y=d*GY}
-  all(t).filter(function(n){return !n.p}).sort(function(a,b){return a.idx-b.idx}).forEach(function(r){go(r,0)});
+function get(t,id){return id&&has(t.n,id)?t.n[id]:null}
+/* указатель «родитель → дети» строится один раз на операцию вместо полного перебора на каждый узел */
+function group(list){var ix=Object.create(null);list.forEach(function(n){if(n.p)(ix[n.p]||(ix[n.p]=[])).push(n)});Object.keys(ix).forEach(function(k){ix[k].sort(function(a,b){return a.idx-b.idx})});return ix}
+function index(t){return group(all(t))}
+/* главный корень: верх цепочки от t.root; остальные ветки без родителя — отдельные */
+function mainRoot(t){
+  var r=t.root&&has(t.n,t.root)?t.n[t.root]:all(t).filter(function(n){return !n.p}).sort(function(a,b){return a.idx-b.idx})[0],c=0;
+  while(r&&r.p&&t.n[r.p]&&c++<6000)r=t.n[r.p];
+  return r;
 }
-S.trees.forEach(function(t){if(all(t).some(function(n){return typeof n.x!=='number'}))autoLayout(t)});
+function mainSet(t){var r=mainRoot(t),o={};if(r){o[r.id]=1;desc(t,r).forEach(function(n){o[n.id]=1})}return o}
+function kids(t,id,ix){return (ix||index(t))[id]||[]}
+function anc(t,n){var a=[],c=0;while(n.p&&t.n[n.p]&&c++<6000){n=t.n[n.p];a.push(n)}return a}
+function desc(t,n,ix){ix=ix||index(t);var o=[],st=kids(t,n.id,ix).slice().reverse();while(st.length){var c=st.pop();o.push(c);var k=ix[c.id];if(k)for(var i=k.length-1;i>=0;i--)st.push(k[i])}return o}
+function toast(m){var e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove('on')},2600)}
+/* расстановка идёт в сторону выхода: вниз (как раньше), вверх, вправо или влево */
+function autoLayout(t,dir){
+  dir=dir||'bottom';
+  var hz=dir==='left'||dir==='right',sg=(dir==='top'||dir==='left')?-1:1,slot=hz?HY:GX,step=hz?HX:GY,leaf=0;
+  var ix=index(t);
+  function place(n,d,cross){n.x=hz?sg*d*step:cross;n.y=hz?cross:sg*d*step}
+  function ch(n){return ix[n.id]||[]}
+  var roots=all(t).filter(function(n){return !n.p}).sort(function(a,b){return a.idx-b.idx});
+  var stack=roots.reverse().map(function(r){return[r,0,false]});
+  while(stack.length){
+    var f=stack.pop(),n=f[0],d=f[1],k=ch(n);
+    if(!k.length){place(n,d,leaf++*slot);continue}
+    if(!f[2]){f[2]=true;stack.push(f);for(var i=k.length-1;i>=0;i--)stack.push([k[i],d+1,false]);continue}
+    var a=k[0],b=k[k.length-1];place(n,d,hz?(a.y+b.y)/2:(a.x+b.x)/2);
+  }
+}
 
 /* стадии */
 function recalc(t,a){
+  var ix=index(t);
   [a].concat(anc(t,a)).forEach(function(x){
-    var k=kids(t,x.id);if(!k.length)return;
+    var k=kids(t,x.id,ix);if(!k.length)return;
     if(k.every(function(c){return c.s==='done'}))x.s='done';else if(x.s==='done')x.s='work';
   });
 }
@@ -170,20 +248,33 @@ function setStatus(n,s){
 }
 function commit(){save();draw();panel();stats()}
 
-/* линии */
+/* линии: у узла и модуля один вход (поле p), у выхода узла может быть несколько линий */
 function detach(id){
-  var t=T(),n=t.n[id];if(!n||!n.p)return;
-  var old=t.n[n.p];n.p=null;n.bx=0;n.by=0;selE=null;
+  var t=T(),n=get(t,id);if(!n||!n.p)return;
+  var old=t.n[n.p];n.p=null;n.bx=0;n.by=0;n.so='';n.si='';selE=null;
   if(S.rules&&old)recalc(t,old);
   commit();toast('Линия удалена');
 }
 function attach(n,p){
-  var t=T();
-  if(p.id===n.id||desc(t,n).indexOf(p)>=0){toast('Так соединить нельзя: получится петля');conn=null;draw();return}
-  var old=n.p&&t.n[n.p];n.p=p.id;n.bx=0;n.by=0;conn=null;
+  var t=T();conn=null;
+  if(p.id===n.id||anc(t,p).indexOf(n)>=0){toast('Так соединить нельзя: получится петля');draw();panel();return false}
+  if(n.p===p.id){toast('Эти элементы уже соединены');draw();panel();return false}
+  var old=n.p&&t.n[n.p];n.p=p.id;n.bx=0;n.by=0;n.so='';n.si='';
   if(S.rules&&p.s==='plan'){n.s='plan';desc(t,n).forEach(function(c){c.s='plan'})}
   if(S.rules){if(old)recalc(t,old);recalc(t,p)}
-  commit();toast('Соединено');
+  commit();toast(old?'Соединено. Прежняя линия этого входа заменена':'Соединено');return true;
+}
+/* from — начало соединения {id,port}, to — цель {id,port|null} */
+function tryLink(from,to){
+  var t=T(),a=get(t,from.id),b=to&&get(t,to.id);
+  if(!a||!b||a===b){conn=null;clearOv();draw();panel();return false}
+  clearOv();
+  if(to.port===from.port){conn=null;draw();panel();toast('Соединяется только выход со входом');return false}
+  return from.port==='out'?attach(b,a):attach(a,b);
+}
+function startConn(id,port){
+  conn={id:id,port:port};
+  toast(port==='out'?'Нажмите на вход (или узел), куда вести линию':'Нажмите на выход (или узел), откуда вести линию');
 }
 
 /* рисование */
@@ -191,101 +282,278 @@ function col(s){return 'var(--'+s+')'}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function cut(s,n){return s.length>n?s.slice(0,n-1)+'…':s}
 var DIR={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0]},OPP={top:'bottom',bottom:'top',left:'right',right:'left'};
-function sidePt(n,sd){return sd==='top'?[n.x,n.y-NH/2]:sd==='bottom'?[n.x,n.y+NH/2]:sd==='left'?[n.x-NW/2,n.y]:[n.x+NW/2,n.y]}
-function edgeGeom(t,n){
-  var a=t.n[n.p],so=n.so||S.so||'bottom',si=n.si||S.si||'top';
-  if(so===si)si=OPP[so];
-  var p1=sidePt(a,so),p2=sidePt(n,si),d1=DIR[so],d2=DIR[si];
-  var k=Math.max(40,Math.hypot(p2[0]-p1[0],p2[1]-p1[1])*.4),bx=n.bx||0,by=n.by||0;
+function sidePt(n,sd){var w=NW/2,h=NH/2;return sd==='top'?[n.x,n.y-h]:sd==='bottom'?[n.x,n.y+h]:sd==='left'?[n.x-w,n.y]:[n.x+w,n.y]}
+function edgeSides(n){var so=n.so||S.so||'bottom',si=n.si||S.si||'top';if(so===si)si=OPP[so];return[so,si]}
+function curve(p1,s1,p2,s2,bx,by){
+  var d1=DIR[s1],d2=DIR[s2],k=Math.max(40,Math.hypot(p2[0]-p1[0],p2[1]-p1[1])*.4);
   var c1=[p1[0]+d1[0]*k+bx,p1[1]+d1[1]*k+by],c2=[p2[0]+d2[0]*k+bx,p2[1]+d2[1]*k+by];
-  return{d:'M'+p1[0]+' '+p1[1]+'C'+c1[0]+' '+c1[1]+','+c2[0]+' '+c2[1]+','+p2[0]+' '+p2[1],mx:(p1[0]+3*c1[0]+3*c2[0]+p2[0])/8,my:(p1[1]+3*c1[1]+3*c2[1]+p2[1])/8};
+  /* цель позади выхода: линия обходит блоки сбоку, а не прячется под ними */
+  if(s2===OPP[s1]&&(p2[0]-p1[0])*d1[0]+(p2[1]-p1[1])*d1[1]<0){
+    var a=d1[0]?1:0,need=a?100:170,lat=p2[a]-p1[a],off=Math.max(0,need-Math.abs(lat))*(lat<0?-1:1);
+    c1[a]+=off;c2[a]+=off;
+  }
+  return{d:'M'+p1[0]+' '+p1[1]+'C'+c1[0]+' '+c1[1]+','+c2[0]+' '+c2[1]+','+p2[0]+' '+p2[1],mx:(p1[0]+3*c1[0]+3*c2[0]+p2[0])/8,my:(p1[1]+3*c1[1]+3*c2[1]+p2[1])/8,
+    box:[Math.min(p1[0],p2[0],c1[0],c2[0]),Math.min(p1[1],p2[1],c1[1],c2[1]),Math.max(p1[0],p2[0],c1[0],c2[0]),Math.max(p1[1],p2[1],c1[1],c2[1])]};
 }
+function edgeGeom(t,n){var a=t.n[n.p],s=edgeSides(n);return curve(sidePt(a,s[0]),s[0],sidePt(n,s[1]),s[1],n.bx||0,n.by||0)}
+
+/* точки подключения: где стоят и видны ли */
+function portsOf(n,used){
+  var arrows=S.arrows!==false,linked=!!n.p,si=linked?edgeSides(n)[1]:S.si;
+  var res=[{id:n.id,port:'in',side:si,vis:!(arrows&&linked)}];
+  var u=used[n.id]||{},sides=[S.so].concat(Object.keys(u).filter(function(s){return s!==S.so}));
+  sides.forEach(function(s){res.push({id:n.id,port:'out',side:s,vis:!(arrows&&u[s])})});
+  return res;
+}
+var TC=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+function portSvg(n,p){
+  var q=sidePt(n,p.side),x=q[0]-n.x+NW/2,y=q[1]-n.y+NH/2,r=TC?8:6;
+  return '<g class="port '+p.port+'" data-id="'+n.id+'" data-side="'+p.side+'" transform="translate('+x+','+y+')">'+
+    (p.port==='in'?'<circle r="'+r+'" fill="var(--panel)" stroke="var(--acc)" stroke-width="2.5"/><circle r="'+(r/3)+'" fill="var(--acc)"/>'
+                  :'<circle r="'+(r+.5)+'" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/>')+'</g>';
+}
+
+var R={items:[],ports:{},el:{},edge:{},area:null,lite:false};
+function cvr(){return cv.getBoundingClientRect()}
+function viewRect(m){var r=cvr(),w=r.width/view.k,h=r.height/view.k,x=-view.x/view.k,y=-view.y/view.k;return[x-w*m,y-h*m,x+w*(1+m),y+h*(1+m)]}
+function hitBox(a,b){return b[2]>=a[0]&&b[0]<=a[2]&&b[3]>=a[1]&&b[1]<=a[3]}
+function nodeBox(n){var w=NW/2+20,h=NH/2+20;return[n.x-w,n.y-h,n.x+w,n.y+h]}
+function edelSvg(g,id){return '<g class="edel" data-id="'+id+'" transform="translate('+g.mx+','+g.my+')"><circle r="13" fill="var(--panel)" stroke="var(--acc)" stroke-width="2"/><text y="5" text-anchor="middle" font-size="16" fill="var(--acc)">×</text></g>'}
 function draw(){
-  var t=T(),h='',hd='',dg={};
-  all(t).forEach(function(n){if(n.p&&t.n[n.p]){dg[n.id]=(dg[n.id]||0)+1;dg[n.p]=(dg[n.p]||0)+1}});
-  all(t).forEach(function(n){
+  var t=T(),h='',hd='',dg={},used={},list=all(t);
+  var big=list.length>CULL,area=big?viewRect(.5):null,lite=big&&view.k<.4;
+  list.forEach(function(n){
+    if(!n.p||!t.n[n.p])return;
+    dg[n.id]=(dg[n.id]||0)+1;dg[n.p]=(dg[n.p]||0)+1;
+    (used[n.p]||(used[n.p]={}))[edgeSides(n)[0]]=1;
+  });
+  list.forEach(function(n){
     if(!n.p||!t.n[n.p])return;
     var g=edgeGeom(t,n),on=selE===n.id;
-    h+='<g class="edge" data-id="'+n.id+'"><path d="'+g.d+'" fill="none" stroke="'+(on?'var(--acc)':'var(--line)')+'" stroke-width="'+(on?3:1.8)+'"'+(S.arrows===false?'':' marker-end="url(#'+(on?'ar2':'ar')+')"')+'/><path d="'+g.d+'" fill="none" stroke="transparent" stroke-width="28" vector-effect="non-scaling-stroke" pointer-events="stroke"/></g>';
-    if(on)hd+='<g class="edel" data-id="'+n.id+'" transform="translate('+g.mx+','+g.my+')"><circle r="13" fill="var(--panel)" stroke="var(--acc)" stroke-width="2"/><text y="5" text-anchor="middle" font-size="16" fill="var(--acc)">×</text></g>';
+    if(area&&!on&&!hitBox(area,g.box))return;
+    h+='<g class="edge" data-id="'+n.id+'"><path class="ln" d="'+g.d+'" fill="none" stroke="'+(on?'var(--acc)':'var(--line)')+'" stroke-width="'+(on?3:1.8)+'"'+(S.arrows===false?'':' marker-end="url(#'+(on?'ar2':'ar')+')"')+'/>'+(lite?'':'<path d="'+g.d+'" fill="none" stroke="transparent" stroke-width="28" vector-effect="non-scaling-stroke" pointer-events="stroke"/>')+'</g>';
+    if(on)hd+=edelSvg(g,n.id);
   });
-  all(t).forEach(function(n){
-    var c=col(n.s),on=sel===n.id,cn=conn===n.id,dgc=dg[n.id]||0;
-    var bdg=dgc>1?'<g transform="translate('+(NW-3)+',3)"><circle r="9" fill="var(--acc)"/><text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accink)">'+dgc+'</text></g>':'';
-    h+='<g class="node" data-id="'+n.id+'" transform="translate('+(n.x-NW/2)+','+(n.y-NH/2)+')">'+
-      '<rect width="'+NW+'" height="'+NH+'" rx="10" fill="var(--panel)" stroke="'+(on||cn?'var(--acc)':'var(--line)')+'" stroke-width="'+(on||cn?3:1.5)+'"'+(cn?' stroke-dasharray="5 4"':'')+'/>'+
-      '<circle cx="19" cy="'+(NH/2)+'" r="8" fill="'+c+'" stroke="var(--bg)" stroke-width="2"/><circle class="stc" cx="19" cy="'+(NH/2)+'" r="15" fill="transparent"/>'+
-      '<text x="36" y="20" font-size="13.5" font-weight="600" fill="var(--ink)">'+esc(cut(n.t,15))+'</text>'+
-      '<text x="36" y="36" font-size="11" fill="var(--mute)">'+ST[n.s]+'</text><text x="'+(NW-9)+'" y="38" font-size="10" text-anchor="end" fill="var(--mute)">'+n.idx+'</text>'+bdg+'</g>';
+  var items=[],ports={},main=mainSet(t);
+  list.forEach(function(n){
+    if(area&&!hitBox(area,nodeBox(n)))return;
+    items.push(n);ports[n.id]=portsOf(n,used);
+    var on=sel===n.id,cn=conn&&conn.id===n.id;
+    var o='<g class="node" data-id="'+n.id+'" transform="translate('+(n.x-NW/2)+','+(n.y-NH/2)+')">'+
+      '<rect width="'+NW+'" height="'+NH+'" rx="10" fill="var(--panel)" stroke="'+(on||cn?'var(--acc)':main[n.id]?'var(--line)':'var(--mute)')+'" stroke-width="'+(on||cn?3:1.5)+'"'+(cn?' stroke-dasharray="5 4"':main[n.id]?'':' stroke-dasharray="8 5"')+'/>'+
+      '<circle cx="19" cy="'+(NH/2)+'" r="8" fill="'+col(n.s)+'" stroke="var(--bg)" stroke-width="2"/>';
+    if(!lite){
+      var dgc=dg[n.id]||0;
+      o+='<circle class="stc" cx="19" cy="'+(NH/2)+'" r="15" fill="transparent"/>'+
+        '<text x="36" y="20" font-size="13.5" font-weight="600" fill="var(--ink)">'+esc(cut(n.t,15))+'</text>'+
+        '<text x="36" y="36" font-size="11" fill="var(--mute)">'+ST[n.s]+'</text><text x="'+(NW-9)+'" y="38" font-size="10" text-anchor="end" fill="var(--mute)">'+n.idx+'</text>'+
+        (dgc>1?'<g transform="translate('+(NW-3)+',3)"><circle r="9" fill="var(--acc)"/><text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accink)">'+dgc+'</text></g>':'');
+    }
+    if(!lite)ports[n.id].forEach(function(p){if(p.vis)o+=portSvg(n,p)});
+    h+=o+'</g>';
   });
-  $('#vp').innerHTML=h+hd;
+  var sc=$('#sc');
+  sc.innerHTML=h+hd;
+  R={items:items,ports:ports,el:{},edge:{},area:area,lite:lite};
+  Array.prototype.forEach.call(sc.querySelectorAll('.node'),function(e){R.el[e.getAttribute('data-id')]=e});
+  Array.prototype.forEach.call(sc.querySelectorAll('.edge'),function(e){R.edge[e.getAttribute('data-id')]=e});
   applyView(true);
 }
-function applyView(q){$('#vp').setAttribute('transform','translate('+view.x+','+view.y+') scale('+view.k+')');if(!q)stats()}
+/* при перетаскивании меняются только сдвинутые элементы, без пересборки всего SVG */
+function moveEls(ids){
+  var t=T();
+  Object.keys(ids).forEach(function(id){
+    var n=get(t,id),e=R.el[id];if(!n)return;
+    if(e)e.setAttribute('transform','translate('+(n.x-NW/2)+','+(n.y-NH/2)+')');
+  });
+  Object.keys(R.edge).forEach(function(id){
+    var n=get(t,id);if(!n||!n.p||!(ids[id]||ids[n.p]))return;
+    var g=edgeGeom(t,n);
+    Array.prototype.forEach.call(R.edge[id].childNodes,function(p){p.setAttribute('d',g.d)});
+    if(selE===id){var x=$('#sc .edel');if(x)x.setAttribute('transform','translate('+g.mx+','+g.my+')')}
+  });
+}
+
+/* поиск точки и элемента под пальцем/курсором */
+function world(cx,cy){var r=cvr();return[(cx-r.left-view.x)/view.k,(cy-r.top-view.y)/view.k]}
+function bodyAt(w){for(var i=R.items.length-1;i>=0;i--){var n=R.items[i];if(Math.abs(w[0]-n.x)<=NW/2&&Math.abs(w[1]-n.y)<=NH/2)return n}return null}
+function portAt(cx,cy,forDrop){
+  if(R.lite)return null;
+  var w=world(cx,cy),k=view.k,body=bodyAt(w),best=null,bd=1e9;
+  R.items.forEach(function(n){
+    if(body&&body!==n)return;
+    (R.ports[n.id]||[]).forEach(function(p){
+      /* скрытый занятый вход не перехватывает нажатия по линии; от выхода можно вести новые ветви */
+      if(!forDrop&&!p.vis&&p.port==='in')return;
+      var q=sidePt(n,p.side),d=Math.hypot(w[0]-q[0],w[1]-q[1])*k;
+      var lim=body?Math.min(TC?16:11,14*k):(TC?24:13);
+      if(d>lim||d>=bd)return;
+      if(body&&Math.hypot(w[0]-(n.x-NW/2+19),w[1]-n.y)*k<d)return;
+      best=p;bd=d;
+    });
+  });
+  return best;
+}
+function linkTarget(cx,cy,from){
+  var p=portAt(cx,cy,true);if(p&&p.id!==from.id)return{id:p.id,port:p.port,side:p.side};
+  var b=bodyAt(world(cx,cy));return b&&b.id!==from.id?{id:b.id,port:null}:null;
+}
+/* временная линия во время создания соединения */
+function clearOv(){var o=$('#ov');if(o.firstChild)o.innerHTML=''}
+function preview(from,cx,cy){
+  var t=T(),a=get(t,from.id);if(!a)return clearOv();
+  var tg=linkTarget(cx,cy,from),b=tg&&get(t,tg.id),ok=!!b&&tg.port!==from.port&&(from.port==='out'?(b!==a&&anc(t,a).indexOf(b)<0):anc(t,b).indexOf(a)<0);
+  var s1=from.side||(from.port==='out'?S.so:(a.p?edgeSides(a)[1]:S.si)),p1=sidePt(a,s1),s2=from.port==='out'?S.si:S.so;
+  if(s2===s1)s2=OPP[s1];
+  var p2=ok?sidePt(b,s2):world(cx,cy);
+  var g=from.port==='out'?curve(p1,s1,p2,s2,0,0):curve(p2,s2,p1,s1,0,0);
+  $('#ov').innerHTML='<path d="'+g.d+'" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-dasharray="7 5"'+(S.arrows===false?'':' marker-end="url(#ar2)"')+'/>'+
+    (ok?'<rect x="'+(b.x-NW/2-5)+'" y="'+(b.y-NH/2-5)+'" width="'+(NW+10)+'" height="'+(NH+10)+'" rx="14" fill="none" stroke="var(--acc)" stroke-width="2"/><circle cx="'+p2[0]+'" cy="'+p2[1]+'" r="11" fill="none" stroke="var(--acc)" stroke-width="2.5"/>':'');
+}
+
+var cullRaf=0;
+function applyView(q){
+  var tr='translate('+view.x+','+view.y+') scale('+view.k+')';$('#vp').setAttribute('transform',tr);
+  var z=$('#zk');if(z)z.textContent=Math.round(view.k*100)+'%';
+  if(q||cullRaf||!R.area)return;
+  /* большое древо: дорисовываем, когда вышли за пределы уже построенной области */
+  var v=viewRect(0),a=R.area;
+  if(v[0]<a[0]||v[1]<a[1]||v[2]>a[2]||v[3]>a[3]||R.lite!==(view.k<.4)||(a[2]-a[0])>(v[2]-v[0])*3)cullRaf=requestAnimationFrame(function(){cullRaf=0;draw()});
+}
+var MQ=window.matchMedia?matchMedia('(max-width:640px),(max-height:500px)'):{matches:false};
+function landscape(){return innerHeight<=500&&innerWidth>=520&&innerWidth>innerHeight}
+function layout(){
+  var st=document.documentElement.style,a=cvr(),ct=0,cb=0,cl=0;
+  if(MQ.matches){
+    ct=Math.ceil($('.bar').getBoundingClientRect().bottom)+6;
+    if(document.body.classList.contains('edon')){
+      var r=$('#ed').getBoundingClientRect();
+      if(landscape())cl=Math.ceil(r.right)+6;else cb=Math.ceil(innerHeight-r.top)+6;
+    }else{
+      cb=Math.ceil(innerHeight-Math.min($('#st').getBoundingClientRect().top,$('.zoom').getBoundingClientRect().top))+6;
+    }
+  }
+  st.setProperty('--ct',ct+'px');st.setProperty('--cb',cb+'px');st.setProperty('--cl',cl+'px');
+  var b=cvr();view.x-=b.left-a.left;view.y-=b.top-a.top;
+  applyView();
+}
 function ensureVisible(n){
-  if(innerWidth>640||!n)return;
-  var h=$('#ed').offsetHeight,sy=n.y*view.k+view.y,lim=innerHeight-h-50;
-  if(sy>lim){view.y-=sy-lim;applyView()}
+  if(!MQ.matches||!n||get(T(),n.id)!==n)return;
+  var r=cvr(),mx=Math.min(NW*view.k/2+12,r.width/2),my=Math.min(NH*view.k/2+12,r.height/2),sx=n.x*view.k+view.x,sy=n.y*view.k+view.y;
+  var nx=Math.min(r.width-mx,Math.max(mx,sx)),ny=Math.min(r.height-my,Math.max(my,sy));
+  if(nx!==sx||ny!==sy){view.x+=nx-sx;view.y+=ny-sy;applyView()}
 }
 function center(){
-  var t=T(),ns=all(t),W=innerWidth,H=innerHeight;
+  var t=T(),ns=all(t),r=cvr(),W=r.width,H=r.height,c=MQ.matches;
   var x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   ns.forEach(function(n){x0=Math.min(x0,n.x);x1=Math.max(x1,n.x);y0=Math.min(y0,n.y);y1=Math.max(y1,n.y)});
-  var pw=x1-x0+NW+60,ph=y1-y0+NH+60;
-  var k=Math.max(.2,Math.min(1,W/pw,(H-150)/ph));
-  view.k=k;view.x=W/2-((x0+x1)/2)*k;view.y=(H+30)/2-((y0+y1)/2)*k;
+  var pw=x1-x0+NW+(c?30:60),ph=y1-y0+NH+(c?30:60);
+  var k=Math.max(.2,Math.min(1,W/pw,(c?H:H-150)/ph));
+  view.k=k;view.x=W/2-((x0+x1)/2)*k;view.y=(c?H:H+30)/2-((y0+y1)/2)*k;
   applyView();
 }
 function zoomAt(f,cx,cy){
+  var r=cvr();cx-=r.left;cy-=r.top;
   var k=Math.min(3,Math.max(.15,view.k*f));f=k/view.k;
   view.x=cx-(cx-view.x)*f;view.y=cy-(cy-view.y)*f;view.k=k;applyView();
 }
 
 /* панели */
 function stats(){
-  var t=T(),ns=all(t),c={plan:0,work:0,done:0},br=0;
+  var t=T(),ns=all(t),c={plan:0,work:0,done:0},br=0,mr=mainRoot(t),fr=ns.filter(function(n){return !n.p&&n!==mr}).length;
   ns.forEach(function(n){c[n.s]++;if(n.p)br++});
-  $('#st').innerHTML='<div><span>Узлов</span><b>'+ns.length+'</b></div><div><span>Ветвей</span><b>'+br+'</b></div><div><span>План / Работа / Готово</span><b>'+c.plan+'/'+c.work+'/'+c.done+'</b></div><div><span>Масштаб</span><b>'+Math.round(view.k*100)+'%</b></div>';
+  $('#st').innerHTML='<div><span>Узлов</span><b>'+ns.length+'</b></div><div><span>Ветвей</span><b>'+br+'</b></div><div><span>Отдельных</span><b>'+fr+'</b></div><div><span><i class="lg">План / Работа / Готово</i><i class="sh">П/Р/Г</i></span><b>'+c.plan+'/'+c.work+'/'+c.done+'</b></div><div><span>Масштаб</span><b id="zk">'+Math.round(view.k*100)+'%</b></div>';
+}
+function jump(id){
+  var n=get(T(),id);if(!n)return;
+  sel=id;selE=null;conn=null;panel();
+  var r=cvr();view.x=r.width/2-n.x*view.k;view.y=r.height/(MQ.matches?2:3)-n.y*view.k;
+  draw();
 }
 function panel(){
-  var e=$('#ed'),t=T(),n=sel&&t.n[sel];
-  document.body.classList.toggle('edon',!!(n||(selE&&t.n[selE])));
-  if(!n&&selE&&t.n[selE]){
-    e.classList.add('on');
-    e.innerHTML='<div class="hd"><span>Линия</span><button class="x" id="cl" aria-label="Закрыть">×</button></div><p style="margin:8px 0 0;color:var(--mute);font-size:13px">Потяните линию, чтобы изогнуть её.</p><label>Выходит из стороны родителя</label><select id="eso" class="btn" style="width:100%"></select><label>Входит в сторону узла</label><select id="esi" class="btn" style="width:100%"></select><div class="row"><button class="btn d" id="dc">Удалить линию</button></div>';
-    $('#cl').onclick=function(){selE=null;draw();panel()};
-    $('#dc').onclick=function(){detach(selE)};
-    var en=t.n[selE];
-    function es(){var o=en.so||S.so,i=en.si||S.si;fillSides($('#eso'),o,i);fillSides($('#esi'),i,o)}es();
-    $('#eso').onchange=function(){en.si=en.si||S.si;en.so=this.value;if(en.si===en.so)en.si=OPP[en.so];es();save();draw()};
-    $('#esi').onchange=function(){en.so=en.so||S.so;en.si=this.value;es();save();draw()};
-    return;
-  }
-  if(!n){e.classList.remove('on');e.innerHTML='';return}
-  e.classList.add('on');setTimeout(function(){ensureVisible(n)},0);
-  e.innerHTML='<div class="hd"><span>Узел #'+n.idx+'</span><button class="x" id="cl" aria-label="Закрыть">×</button></div>'+'<div style="font-size:12px;color:var(--mute);margin-top:2px">Создан по счёту: '+n.idx+' · связей: '+((n.p?1:0)+kids(t,n.id).length)+(n.p&&t.n[n.p]?'<br>Подключён к: '+esc(cut(t.n[n.p].t,24)):'')+(kids(t,n.id).length?'<br>Ведёт к: '+kids(t,n.id).slice(0,4).map(function(c){return esc(cut(c.t,14))}).join(', '):'')+'</div>'+
+  var e=$('#ed'),t=T(),n=sel&&get(t,sel),en=selE&&get(t,selE);
+  if(en&&!en.p)en=null;
+  document.body.classList.toggle('edon',!!(n||en));
+  e.classList.toggle('on',!!(n||en));
+  if(!n&&!en)e.innerHTML='';
+  else if(!n)edgePanel(e,t,en);
+  else nodePanel(e,t,n);
+  layout();
+  if(n)setTimeout(function(){ensureVisible(n)},0);
+}
+function edgePanel(e,t,en){
+  e.innerHTML='<div class="hd"><span>Линия</span><button class="x" id="cl" aria-label="Закрыть">×</button></div><p style="margin:8px 0 0;color:var(--mute);font-size:13px">'+esc(cut(t.n[en.p].t,20))+' → '+esc(cut(en.t,20))+'<br>Потяните линию, чтобы изогнуть её.</p><label>Выходит из стороны родителя</label><select id="eso" class="btn" style="width:100%"></select><label>Входит в сторону узла</label><select id="esi" class="btn" style="width:100%"></select><div class="row">'+(en.so||en.si?'<button class="btn" id="edf">Как в настройках</button>':'')+'<button class="btn d" id="dc">Удалить линию</button></div>';
+  $('#cl').onclick=function(){selE=null;draw();panel()};
+  $('#dc').onclick=function(){detach(en.id)};
+  if(en.so||en.si)$('#edf').onclick=function(){en.so='';en.si='';save();draw();panel()};
+  function es(){var s=edgeSides(en);fillSides($('#eso'),s[0],s[1]);fillSides($('#esi'),s[1],s[0])}es();
+  $('#eso').onchange=function(){en.si=en.si||S.si;en.so=this.value;if(en.si===en.so)en.si=OPP[en.so];save();draw();panel()};
+  $('#esi').onchange=function(){en.so=en.so||S.so;en.si=this.value;if(en.so===en.si)en.so=OPP[en.si];save();draw();panel()};
+}
+function connBtn(n,port,text){return '<button class="btn'+(conn&&conn.id===n.id&&conn.port===port?' on':'')+'" id="c_'+port+'">'+text+'</button>'}
+function bindConn(n,port){$('#c_'+port).onclick=function(){if(conn&&conn.id===n.id&&conn.port===port){conn=null;clearOv()}else startConn(n.id,port);draw();panel()}}
+function nodePanel(e,t,n){
+  var out=kids(t,n.id);
+  e.innerHTML='<div class="hd"><span>Узел #'+n.idx+(mainSet(t)[n.id]?'':' · отдельная ветка')+'</span><button class="x" id="cl" aria-label="Закрыть">×</button></div>'+'<div style="font-size:12px;color:var(--mute);margin-top:2px">Создан по счёту: '+n.idx+' · связей: '+((n.p?1:0)+out.length)+(n.p&&t.n[n.p]?'<br>Подключён к: '+esc(cut(t.n[n.p].t,24)):'')+(out.length?'<br>Ведёт к: '+out.slice(0,4).map(function(c){return esc(cut(c.t,14))}).join(', ')+(out.length>4?' и ещё '+(out.length-4):''):'')+'</div>'+
    '<label>Название</label><input type="text" id="et" value="'+esc(n.t)+'">'+
    '<label>Описание</label><textarea id="edx" placeholder="Что это такое">'+esc(n.d)+'</textarea>'+
    '<label>Стадия</label><div class="seg">'+['plan','work','done'].map(function(s){return '<button class="s-'+s+(n.s===s?' on':'')+'" data-s="'+s+'">'+ST[s]+'</button>'}).join('')+'</div>'+
-   '<div class="row"><button class="btn p" id="ch">+ Ветвь</button><button class="btn'+(conn===n.id?' on':'')+'" id="cn">Подключить к…</button>'+(n.p?'<button class="btn" id="dc">Отсоединить</button>':'')+'<button class="btn d" id="dl">Удалить</button></div>';
-  $('#cl').onclick=function(){sel=null;conn=null;draw();panel()};
-  $('#et').oninput=function(){n.t=this.value||'Без названия';save();draw()};
+   '<div class="row"><button class="btn p" id="ch">+ Ветвь</button>'+connBtn(n,'in','Подключить к…')+connBtn(n,'out','Вести к…')+(n.p?'<button class="btn" id="dc">Отсоединить</button>':'')+'<button class="btn d" id="dl">Удалить</button></div>';
+  $('#cl').onclick=function(){sel=null;conn=null;clearOv();draw();panel()};
+  $('#et').oninput=function(){n.t=this.value||'Без названия';save();sd()};
   $('#edx').oninput=function(){n.d=this.value;save()};
   e.querySelectorAll('[data-s]').forEach(function(b){b.onclick=function(){setStatus(n,b.dataset.s)}});
   $('#ch').onclick=function(){
-    var c={id:'n'+uid(),idx:t.next++,t:'Новый узел',d:'',s:'plan',p:n.id,bx:0,by:0,y:n.y+GY,x:n.x};
-    var i=0;while(all(t).some(function(o){return Math.abs(o.x-c.x)<NW+14&&Math.abs(o.y-c.y)<NH+14})&&i<60){i++;c.x=n.x+(i%2?1:-1)*Math.ceil(i/2)*(NW+20)}
-    t.n[c.id]=c;if(S.rules)recalc(t,n);sel=c.id;commit();
+    var c={id:'n'+uid(),idx:t.next++,t:'Новый узел',d:'',s:'plan',p:n.id,bx:0,by:0,x:n.x,y:n.y};
+    var hz=S.so==='left'||S.so==='right',sg=(S.so==='top'||S.so==='left')?-1:1;
+    if(hz)c.x+=sg*HX;else c.y+=sg*GY;
+    var near=all(t),i=0,gap=hz?NH+20:NW+20;
+    while(i<60&&!isFree(near,c)){i++;var off=(i%2?1:-1)*Math.ceil(i/2)*gap;if(hz)c.y=n.y+off;else c.x=n.x+off}
+    t.n[c.id]=c;if(S.rules)recalc(t,n);sel=c.id;conn=null;commit();
   };
-  $('#cn').onclick=function(){conn=conn===n.id?null:n.id;if(conn)toast('Нажмите на узел, который станет родителем');draw();panel()};
+  bindConn(n,'in');bindConn(n,'out');
   if(n.p)$('#dc').onclick=function(){detach(n.id)};
   $('#dl').onclick=function(){
     if(all(t).length<2){toast('Это последний узел. Удалите древо кнопкой 🗑');return}
     var d=desc(t,n);if(d.length&&!n._ok){ask('Удалить узел и ещё '+d.length+' вложенных?',function(){n._ok=true;panel();var b=$('#dl');if(b)b.onclick()});return}delete n._ok;
-    var old=n.p&&t.n[n.p];
-    d.concat([n]).forEach(function(x){delete t.n[x.id]});
-    sel=null;selE=null;if(S.rules&&old)recalc(t,old);commit();
+    var old=n.p&&t.n[n.p],gone=Object.create(null);
+    d.concat([n]).forEach(function(x){gone[x.id]=1;delete t.n[x.id]});
+    sel=null;selE=null;conn=null;if(S.rules&&old)recalc(t,old);commit();
   };
+}
+function isFree(list,c){return !list.some(function(o){return Math.abs(o.x-c.x)<NW+14&&Math.abs(o.y-c.y)<NH+14})}
+
+/* отдельная ветка: узел без родителя рядом с центром экрана */
+function addFree(){
+  var t=T();if(all(t).length>=5000){toast('Слишком много узлов');return}
+  var r=cvr(),c=world(r.left+r.width/2,r.top+r.height*.45),cells=[],i,j;
+  for(i=-8;i<=8;i++)for(j=-8;j<=8;j++)cells.push([i*(NW+30),j*(NH+54)]);
+  cells.sort(function(a,b){return Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1])});
+  var n={id:'n'+uid(),idx:t.next++,t:'Новая ветка',d:'',s:'plan',p:null,x:0,y:0,bx:0,by:0,so:'',si:''},list=all(t);
+  for(i=0;i<cells.length;i++){n.x=Math.round(c[0])+cells[i][0];n.y=Math.round(c[1])+cells[i][1];if(isFree(list,n))break}
+  t.n[n.id]=n;sel=n.id;selE=null;conn=null;clearOv();commit();
+}
+/* заготовки: [название, номер родителя в этом списке] */
+var TPL=[
+  {name:'Пустое древо',nodes:null},
+  {name:'Программирование',nodes:[['main'],['develop',0],['feature',1]]},
+  {name:'Дизайн',nodes:[['Идея'],['Эскизы',0],['Макет',1],['Проверка',2]]},
+  {name:'Учёба',nodes:[['Тема'],['Теория',0],['Практика',0]]},
+  {name:'Мероприятие',nodes:[['Цель'],['Подготовка',0],['Проведение',0]]}
+];
+function newTree(k){
+  var tp=TPL[k],t=mkTree(tp.nodes?tp.name:'Древо '+(S.trees.length+1));
+  if(tp.nodes){
+    var ids=[t.root];t.n[t.root].t=tp.nodes[0][0];
+    tp.nodes.slice(1).forEach(function(d){var id='n'+uid();t.n[id]={id:id,idx:t.next++,t:d[0],d:'',s:'plan',p:ids[d[1]],x:0,y:0,bx:0,by:0,so:'',si:''};ids.push(id)});
+    autoLayout(t,S.so);
+  }
+  S.trees.push(t);S.cur=t.id;closeM();reset();
+}
+function templatesM(){
+  modal('<h3>Новое древо</h3>'+TPL.map(function(tp,k){return '<button class="btn" style="display:block;width:100%;text-align:left;margin-bottom:6px" data-k="'+k+'"><b>'+tp.name+'</b>'+(tp.nodes?'<br><small style="color:var(--mute)">'+tp.nodes.map(function(d){return d[0]}).join(', ')+'</small>':'')+'</button>'}).join('')+'<div class="row"><span class="sp"></span><button class="btn" id="no">Отмена</button></div>');
+  $('#no').onclick=closeM;
+  $('#mb').querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){newTree(+b.dataset.k)}});
 }
 
 /* окна */
@@ -299,7 +567,7 @@ function ask(msg,yes){
 var SN={bottom:'Снизу',top:'Сверху',left:'Слева',right:'Справа'};
 function fillSides(el,val,other){el.innerHTML=['bottom','top','left','right'].map(function(k){return '<option value="'+k+'"'+(k===val?' selected':'')+(k===other?' disabled':'')+'>'+SN[k]+'</option>'}).join('')}
 function settings(){
-  var br=0,nd=0;S.trees.forEach(function(t){all(t).forEach(function(n){nd++;if(n.p)br++})});
+  var br=0,nd=0;S.trees.forEach(function(t){all(t).forEach(function(n){nd++;if(n.p)br++});});
   var t=T();
   modal('<h3>Настройки</h3>'+
    '<label class="opt"><input type="checkbox" id="rl"'+(S.rules?' checked':'')+'><span>Правила стадий<small>План блокирует вложенные узлы. Когда все вложенные узлы готовы, родитель готов</small></span></label>'+
@@ -310,11 +578,11 @@ function settings(){
    '<div class="kv"><span>Готово</span><input type="color" id="cp_done"></div>'+
    '<div class="kv"><span>Акцент (выбор, кнопки)</span><input type="color" id="cp_acc"></div>'+
    '<div class="row" style="margin-top:2px"><button class="btn" id="rc">Сбросить цвета</button></div>'+
-   '<div style="margin:12px 0 4px;font-weight:600">Стрелки</div>'+
-   '<label class="opt"><input type="checkbox" id="aron"'+(S.arrows!==false?' checked':'')+'><span>Показывать стрелки на линиях</span></label>'+
-   '<div class="kv"><span>Выходит из стороны</span><select id="sso" class="btn" style="width:130px"></select></div>'+
-   '<div class="kv"><span>Входит в сторону</span><select id="ssi" class="btn" style="width:130px"></select></div>'+
-   '<small style="color:var(--mute)">Сторону отдельной линии можно выбрать, нажав на неё. Одна и та же сторона для выхода и входа недоступна.</small>'+
+   '<div style="margin:12px 0 4px;font-weight:600">Стрелки и точки подключения</div>'+
+   '<label class="opt"><input type="checkbox" id="aron"'+(S.arrows!==false?' checked':'')+'><span>Показывать стрелки на линиях<small>Включено: точка на занятом месте скрыта. Выключено: точки видны всегда</small></span></label>'+
+   '<div class="kv"><span>Выход (откуда линия выходит)</span><select id="sso" class="btn" style="width:130px"></select></div>'+
+   '<div class="kv"><span>Вход (куда линия входит)</span><select id="ssi" class="btn" style="width:130px"></select></div>'+
+   '<small style="color:var(--mute)">Вход и выход не могут быть на одной стороне: при совпадении они меняются местами. Сторону отдельной линии можно выбрать, нажав на неё.</small>'+
    '<div style="margin:12px 0 4px;font-weight:600">Всего</div>'+
    '<div class="kv"><span>Древ</span><b>'+S.trees.length+'</b></div><div class="kv"><span>Узлов</span><b>'+nd+'</b></div><div class="kv"><span>Ветвей (соединений)</span><b>'+br+'</b></div>'+
    '<div style="margin:12px 0 4px;font-weight:600">Название древа</div><input type="text" id="rn" value="'+esc(t.name)+'">'+
@@ -326,37 +594,37 @@ function settings(){
   $('#rc').onclick=function(){S.colors=JSON.parse(JSON.stringify(DC));applyColors();fc();save()};
   $('#aron').onchange=function(){S.arrows=this.checked;save();draw()};
   var so=$('#sso'),si=$('#ssi');
-  function sides(){fillSides(so,S.so,S.si);fillSides(si,S.si,S.so)}sides();
-  so.onchange=function(){S.so=this.value;sides();save();draw()};
-  si.onchange=function(){S.si=this.value;sides();save();draw()};
+  function sides(){fillSides(so,S.so);fillSides(si,S.si)}sides();
+  so.onchange=function(){if(this.value===S.si)S.si=S.so;S.so=this.value;sides();save();draw();panel()};
+  si.onchange=function(){if(this.value===S.so)S.so=S.si;S.si=this.value;sides();save();draw();panel()};
   $('#rn').oninput=function(){t.name=this.value||'Без названия';save();fillSel()};
   $('#ok').onclick=closeM;
 }
 function normalizeAll(){
   S.trees.forEach(function(t){
-    function down(n){kids(t,n.id).forEach(function(c){if(n.s==='plan')c.s='plan';down(c)})}
-    function up(n){var k=kids(t,n.id);k.forEach(up);if(k.length){if(k.every(function(c){return c.s==='done'}))n.s='done';else if(n.s==='done')n.s='work'}}
-    all(t).filter(function(n){return !n.p}).forEach(function(r){down(r);up(r)});
+    var ix=index(t),order=all(t).filter(function(n){return !n.p});
+    for(var i=0;i<order.length;i++){var n=order[i];kids(t,n.id,ix).forEach(function(c){if(n.s==='plan')c.s='plan';order.push(c)})}
+    for(var j=order.length-1;j>=0;j--){var m=order[j],k=kids(t,m.id,ix);if(k.length){if(k.every(function(c){return c.s==='done'}))m.s='done';else if(m.s==='done')m.s='work'}}
   });
 }
+function backup(){try{return localStorage.getItem(KEY+'_corrupt')||localStorage.getItem(KEY+'_backup')}catch(e){return null}}
+function replaceAll(){applyColors();sel=null;selE=null;conn=null;clearOv();save();fillSel();panel();center();draw()}
 function dataM(){
   modal('<h3>Сохранить и загрузить</h3><p style="margin:0 0 8px;color:var(--mute);font-size:13px">Кнопка 💾 сохраняет в браузере (жёлтая, пока есть несохранённое). Здесь можно сделать копию в JSON.</p>'+
    '<textarea id="js" spellcheck="false"></textarea>'+
-   '<div class="row"><button class="btn" id="cp">Копировать</button><button class="btn" id="dw">Скачать файл</button><button class="btn" id="fl">Открыть файл</button><input type="file" id="fi" accept=".json,application/json" hidden></div>'+
+   '<div class="row"><button class="btn" id="cp">Копировать</button><button class="btn" id="dw">Скачать файл</button><button class="btn" id="fl">Открыть файл</button>'+(backup()?'<button class="btn" id="bk" title="Данные до обновления приложения">Старая копия</button>':'')+'<input type="file" id="fi" accept=".json,application/json" hidden></div>'+
    '<div class="row"><button class="btn p" id="ld">Загрузить из поля</button><span class="sp"></span><button class="btn d" id="rs">Сброс</button><button class="btn" id="ok">Закрыть</button></div>');
   var ta=$('#js');ta.value=JSON.stringify(S,null,1);
   $('#ok').onclick=closeM;
   $('#cp').onclick=function(){ta.focus();ta.select();try{ta.setSelectionRange(0,1e9)}catch(_){}try{navigator.clipboard.writeText(ta.value).then(function(){toast('Скопировано')},function(){document.execCommand('copy');toast('Скопировано')})}catch(e){try{document.execCommand('copy');toast('Скопировано')}catch(_){}}};
   $('#dw').onclick=function(){try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ta.value],{type:'application/json'}));a.download='project-tree.json';document.body.appendChild(a);a.click();a.remove();toast('Если файл не скачался, используйте «Копировать»')}catch(e){toast('Скачивание недоступно, используйте «Копировать»')}};
   $('#fl').onclick=function(){$('#fi').click()};
-  $('#rs').onclick=function(){ask('Сбросить всё к начальному виду? Все древа будут удалены.',function(){S=fresh();applyColors();sel=null;selE=null;conn=null;save();fillSel();draw();panel();center();toast('Сброшено')})};
+  $('#rs').onclick=function(){ask('Сбросить всё к начальному виду? Все древа будут удалены.',function(){S=fresh();replaceAll();toast('Сброшено')})};
+  if($('#bk'))$('#bk').onclick=function(){ta.value=backup();toast('Копия показана в поле. «Загрузить из поля» восстановит её')};
   $('#fi').onchange=function(){var f=this.files[0];if(!f)return;var r=new FileReader();r.onload=function(){ta.value=r.result;toast('Файл прочитан. Нажмите «Загрузить из поля»')};r.readAsText(f)};
   $('#ld').onclick=function(){
-    try{S=clean(JSON.parse(ta.value));applyColors();
-      
-      S.trees.forEach(function(t){if(all(t).some(function(n){return typeof n.x!=='number'}))autoLayout(t)});
-      sel=null;selE=null;conn=null;save();fillSel();draw();panel();center();closeM();toast('Загружено')}
-    catch(e){toast('Не удалось прочитать JSON')}
+    try{S=clean(JSON.parse(ta.value))}catch(e){toast('Не удалось прочитать JSON');return}
+    replaceAll();closeM();toast('Загружено');
   };
 }
 function searchM(){
@@ -364,16 +632,17 @@ function searchM(){
   var q=$('#q'),box=$('#rl2'),t=T();
   function run(){
     var v=q.value.trim().toLowerCase();
-    var r=all(t).filter(function(n){return !v||(n.t+' '+n.d).toLowerCase().indexOf(v)>=0}).sort(function(a,b){return a.idx-b.idx}).slice(0,40);
+    var r=all(t).filter(function(n){return !v||(n.t+' '+(n.d||'')).toLowerCase().indexOf(v)>=0}).sort(function(a,b){return a.idx-b.idx}).slice(0,40);
     box.innerHTML=r.length?r.map(function(n){return '<button class="btn" style="display:block;width:100%;text-align:left;margin-bottom:4px" data-id="'+n.id+'"><b>#'+n.idx+'</b> '+esc(cut(n.t,40))+'</button>'}).join(''):'<div style="color:var(--mute)">Ничего не найдено</div>';
-    box.querySelectorAll('button').forEach(function(b){b.onclick=function(){var n=t.n[b.dataset.id];closeM();sel=n.id;selE=null;view.x=innerWidth/2-n.x*view.k;view.y=innerHeight/3-n.y*view.k;draw();panel()}});
+    box.querySelectorAll('button').forEach(function(b){b.onclick=function(){closeM();jump(b.dataset.id)}});
   }
   q.oninput=run;run();q.focus();
 }
 function fillSel(){$('#sel').innerHTML=S.trees.map(function(t){return '<option value="'+t.id+'"'+(t.id===S.cur?' selected':'')+'>'+esc(t.name)+'</option>'}).join('')}
-function reset(){sel=null;selE=null;conn=null;fillSel();save();draw();panel();center()}
+function reset(){sel=null;selE=null;conn=null;clearOv();fillSel();save();panel();center();draw();stats()}
 $('#sel').onchange=function(){S.cur=this.value;reset()};
-$('#add').onclick=function(){var t=mkTree('Древо '+(S.trees.length+1));S.trees.push(t);S.cur=t.id;reset()};
+$('#add').onclick=templatesM;
+$('#fb').onclick=addFree;
 $('#del').onclick=function(){
   var t=T(),b=$('#del');if(!b._ok){ask('Удалить древо «'+t.name+'» целиком?',function(){b._ok=true;b.onclick()});return}b._ok=false;
   S.trees=S.trees.filter(function(x){return x.id!==t.id});
@@ -382,58 +651,99 @@ $('#del').onclick=function(){
 };
 $('#set').onclick=settings;$('#dat').onclick=dataM;
 $('#sv').onclick=function(){toast(persist()?'Сохранено':'Не удалось сохранить в браузере')};
-document.addEventListener('visibilitychange',function(){if(document.hidden&&dirty)persist()});
-addEventListener('pagehide',function(){if(dirty)persist()});
-$('#zi').onclick=function(){zoomAt(1.25,innerWidth/2,innerHeight/2)};
-$('#zo').onclick=function(){zoomAt(.8,innerWidth/2,innerHeight/2)};
-$('#zc').onclick=center;$('#zs').onclick=searchM;
-$('#za').onclick=function(){autoLayout(T());save();draw();center();toast('Узлы расставлены')};
+document.addEventListener('visibilitychange',function(){if(document.hidden&&dirty&&!noAuto)persist()});
+addEventListener('pagehide',function(){if(dirty&&!noAuto)persist()});
+function zoomMid(f){var r=cvr();zoomAt(f,r.left+r.width/2,r.top+r.height/2)}
+$('#zi').onclick=function(){zoomMid(1.25)};
+$('#zo').onclick=function(){zoomMid(.8)};
+$('#zc').onclick=function(){center();draw()};$('#zs').onclick=searchM;
+$('#za').onclick=function(){autoLayout(T(),S.so);save();center();draw();toast('Узлы расставлены')};
 
 /* жесты */
-var cv=$('#cv'),ptr={},moved=0,mode='pan',tid=null,pd=0,raf=0,stcF=false;
-var TH=window.matchMedia&&matchMedia('(pointer:coarse)').matches?12:6;
+var cv=$('#cv'),ptr={},moved=0,mode='pan',tid=null,pd=0,raf=0,stcF=false,multi=false,pin=null,drag=null,hover=null;
+var TH=TC?10:5;
 function sd(){if(!raf)raf=requestAnimationFrame(function(){raf=0;draw()})}
+var mraf=0,mset=null;
+function smove(ids){mset=ids;if(!mraf)mraf=requestAnimationFrame(function(){mraf=0;moveEls(mset)})}
+/* набор сдвигаемых элементов вычисляется один раз в начале перетаскивания */
+function dragSet(t,n){
+  var list=[n];
+  if(S.branchDrag!==false){
+    list=list.concat(desc(t,n));
+  }
+  var set={};list.forEach(function(m){set[m.id]=1});
+  return{list:list,set:set};
+}
 cv.addEventListener('pointerdown',function(e){
-  ptr[e.pointerId]={x:e.clientX,y:e.clientY};moved=0;try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  if(e.pointerType==='mouse'&&e.button===2)return;
+  var ae=document.activeElement;if(ae&&ae.blur&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))ae.blur();
+  var first=!Object.keys(ptr).length;
+  ptr[e.pointerId]={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY};try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  tip.style.display='none';hover=null;cv.classList.add('g');
+  if(!first){
+    if(moved>=TH&&(mode==='node'||mode==='edge'))save();
+    multi=true;mode='pan';drag=null;clearOv();
+    var ks=Object.keys(ptr);if(ks.length===2){var a=ptr[ks[0]],b=ptr[ks[1]];pd=Math.hypot(a.x-b.x,a.y-b.y)}
+    return;
+  }
+  moved=0;multi=false;drag=null;pin=null;
   var tg=e.target,ed=tg.closest('.edel'),g=tg.closest('.node'),eg=tg.closest('.edge');stcF=!!tg.closest('.stc');
-  if(ed){mode='edel';tid=ed.dataset.id}else if(g){mode='node';tid=g.dataset.id}else if(eg){mode='edge';tid=eg.dataset.id}else{mode='pan';tid=null}
-  var ks=Object.keys(ptr);if(ks.length===2){mode='pan';var a=ptr[ks[0]],b=ptr[ks[1]];pd=Math.hypot(a.x-b.x,a.y-b.y)}
-  cv.classList.add('g');$('#tip').style.display='none';
+  if(ed){mode='edel';tid=ed.getAttribute('data-id');return}
+  pin=portAt(e.clientX,e.clientY);
+  if(pin){mode='port';tid=pin.id}else if(g){mode='node';tid=g.getAttribute('data-id')}else if(eg){mode='edge';tid=eg.getAttribute('data-id')}else{mode='pan';tid=null}
 });
 window.addEventListener('pointermove',function(e){
   var p=ptr[e.pointerId];if(!p)return;
   var ks=Object.keys(ptr);
   if(ks.length===1){
-    var dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);p.x=e.clientX;p.y=e.clientY;
-    var t=T(),n=tid&&t.n[tid];
-    if(mode==='node'&&n&&moved>=TH){
-      var list=S.branchDrag!==false?[n].concat(desc(t,n)):[n];
-      list.forEach(function(m){m.x+=dx/view.k;m.y+=dy/view.k});sd();
-    }else if(mode==='edge'&&n&&moved>=TH){
-      n.bx=(n.bx||0)+dx/view.k/.75;n.by=(n.by||0)+dy/view.k/.75;selE=tid;sd();
-    }else if(mode==='pan'){view.x+=dx;view.y+=dy;applyView()}
+    moved=Math.max(moved,Math.hypot(e.clientX-p.sx,e.clientY-p.sy));
+    if(mode==='pan'){view.x+=e.clientX-p.x;view.y+=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;applyView();return}
+    if(moved<TH)return;
+    var dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+    var t=T(),n=get(t,tid);if(!n)return;
+    if(mode==='port'){conn=null;preview(pin,e.clientX,e.clientY)}
+    else if(mode==='node'){
+      if(!drag)drag=dragSet(t,n);
+      drag.list.forEach(function(m){m.x+=dx/view.k;m.y+=dy/view.k});smove(drag.set);
+    }else if(mode==='edge'){
+      n.bx=(n.bx||0)+dx/view.k/.75;n.by=(n.by||0)+dy/view.k/.75;
+      if(selE!==tid){selE=tid;sel=null;draw()}else{var s={};s[tid]=1;smove(s)}
+    }
   }else if(ks.length===2){
     var o=ks.filter(function(k){return +k!==e.pointerId})[0],q=ptr[o];
+    var mx=(p.x+q.x)/2,my=(p.y+q.y)/2;
     p.x=e.clientX;p.y=e.clientY;
-    var d=Math.hypot(p.x-q.x,p.y-q.y);moved+=10;
+    var d=Math.hypot(p.x-q.x,p.y-q.y);
+    view.x+=(p.x+q.x)/2-mx;view.y+=(p.y+q.y)/2-my;
     if(pd)zoomAt(d/pd,(p.x+q.x)/2,(p.y+q.y)/2);pd=d;
   }
 });
 function up(e){
   if(!ptr[e.pointerId])return;
-  var n=Object.keys(ptr).length;delete ptr[e.pointerId];
+  var count=Object.keys(ptr).length;delete ptr[e.pointerId];
   if(!Object.keys(ptr).length)cv.classList.remove('g');
-  if(e.type!=='pointerup'||n!==1)return;
-  var t=T();
-  if(moved<TH){
+  if(count!==1)return;
+  var t=T(),tap=moved<TH&&!multi;
+  if(e.type!=='pointerup'){
+    if(!multi&&moved>=TH&&(mode==='node'||mode==='edge')){save();draw();panel()}
+    clearOv();return;
+  }
+  if(tap){
     if(mode==='edel'){detach(tid);return}
-    if(mode==='node'&&t.n[tid]){
-      if(stcF){setStatus(t.n[tid],{plan:'work',work:'done',done:'plan'}[t.n[tid].s]);return}
-      if(conn&&conn!==tid){attach(t.n[conn],t.n[tid]);return}
+    if(mode==='port'){
+      if(conn&&conn.id!==pin.id){tryLink(conn,pin);return}
+      if(conn&&conn.port===pin.port){conn=null;clearOv()}else{sel=null;selE=null;startConn(pin.id,pin.port);conn.side=pin.side}
+    }else if(mode==='node'&&get(t,tid)){
+      if(stcF&&t.n[tid]){setStatus(t.n[tid],{plan:'work',work:'done',done:'plan'}[t.n[tid].s]);return}
+      if(conn&&conn.id!==tid){tryLink(conn,{id:tid,port:null});return}
       sel=tid;selE=null;
-    }else if(mode==='edge'){selE=tid;sel=null;conn=null}
-    else{sel=null;selE=null;conn=null}
+    }else if(mode==='edge'){selE=tid;sel=null;conn=null;clearOv()}
+    else{sel=null;selE=null;conn=null;clearOv()}
     draw();panel();
+  }else if(multi){draw()}
+  else if(mode==='port'){
+    var to=linkTarget(e.clientX,e.clientY,pin);
+    if(to)tryLink(pin,to);else{clearOv();draw();panel()}
   }else if(mode==='node'||mode==='edge'){
     if(mode==='node'){sel=tid;selE=null}
     save();draw();panel();
@@ -442,25 +752,41 @@ function up(e){
 window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',function(e){e.preventDefault();zoomAt(e.deltaY<0?1.12:.89,e.clientX,e.clientY)},{passive:false});
 cv.addEventListener('contextmenu',function(e){e.preventDefault()});
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  if($('#md').classList.contains('on')){closeM();return}
+  sel=null;selE=null;conn=null;clearOv();draw();panel();
+});
 var tip=$('#tip');
-cv.addEventListener('mousemove',function(e){
-  if(e.buttons)return;
-  var g=e.target.closest&&e.target.closest('.node');
-  if(!g){tip.style.display='none';return}
-  var n=T().n[g.dataset.id];if(!n)return;
-  var tt=T(),par=n.p&&tt.n[n.p],ch=kids(tt,n.id);
+function tipHtml(n){
+  var tt=T(),par=n.p&&tt.n[n.p];
+  var src='<div style="margin-top:6px"><small>Подключён к:</small><br>'+(par?esc(cut(par.t,28))+' <small>#'+par.idx+'</small>':'<span style="color:var(--mute)">ни к чему</span>')+'</div>';
+  var ch=kids(tt,n.id);
   var lst=ch.slice(0,8).map(function(c){return esc(cut(c.t,28))+' <small>#'+c.idx+'</small>'}).join('<br>')+(ch.length>8?'<br><small>и ещё '+(ch.length-8)+'</small>':'');
-  tip.innerHTML='<b>'+esc(n.t)+'</b><br><small>Создан по счёту: '+n.idx+' · '+ST[n.s]+' · связей: '+((par?1:0)+ch.length)+'</small>'+
-   '<div style="margin-top:6px">'+(n.d?esc(n.d):'<span style="color:var(--mute)">Описания нет</span>')+'</div>'+
-   '<div style="margin-top:6px"><small>Подключён к:</small><br>'+(par?esc(cut(par.t,28))+' <small>#'+par.idx+'</small>':'<span style="color:var(--mute)">ни к чему</span>')+'</div>'+
+  return '<b>'+esc(n.t)+'</b><br><small>Создан по счёту: '+n.idx+' · '+ST[n.s]+' · связей: '+((par?1:0)+ch.length)+'</small>'+
+   '<div style="margin-top:6px">'+(n.d?esc(n.d):'<span style="color:var(--mute)">Описания нет</span>')+'</div>'+src+
    '<div style="margin-top:6px"><small>Ведёт к:</small><br>'+(ch.length?lst:'<span style="color:var(--mute)">никуда</span>')+'</div>';
+}
+/* подсказка и курсор — только для мыши, на сенсоре они не мешают */
+cv.addEventListener('pointermove',function(e){
+  if(e.pointerType!=='mouse'||e.buttons)return;
+  var pt=portAt(e.clientX,e.clientY);cv.classList.toggle('pt',!!(pt||conn));
+  if(conn)preview(conn,e.clientX,e.clientY);
+  var g=!pt&&!conn&&e.target.closest&&e.target.closest('.node');
+  var n=g&&get(T(),g.getAttribute('data-id'));
+  if(!n){tip.style.display='none';hover=null;return}
+  if(hover!==n.id){hover=n.id;tip.innerHTML=tipHtml(n)}
   tip.style.display='block';
   tip.style.left=Math.max(4,Math.min(e.clientX+14,innerWidth-310))+'px';tip.style.top=Math.max(4,Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8))+'px';
 });
-cv.addEventListener('mouseleave',function(){tip.style.display='none'});
-addEventListener('resize',stats);
-fillSel();draw();panel();
-if(S.camera){view.x=S.camera.x;view.y=S.camera.y;view.k=S.camera.k;applyView()}else center();applyColors();
+cv.addEventListener('pointerleave',function(){tip.style.display='none';hover=null});
+var rz=0;
+addEventListener('resize',function(){if(!rz)rz=requestAnimationFrame(function(){rz=0;layout();draw()})});
+/* запуск */
+applyColors();fillSel();stats();panel();
+if(S.camera){view.x=S.camera.x;view.y=S.camera.y;view.k=S.camera.k;applyView(true)}else center();
+draw();
+if(loadFail)toast('Сохранённые данные не прочитаны. Их копия — в окне JSON, «Старая копия»');
 })();
 </script>
 </body>
