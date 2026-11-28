@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>План проекта и архитектура кода</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            background-color: #030612;
+            color: #e2e8f0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Холст с белой сеткой */
+        #viewport {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+            cursor: grab;
+            background-color: #030612;
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+
+        #viewport:active {
+            cursor: grabbing;
+        }
+
+        #world {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform-origin: 0 0;
+            width: 0;
+            height: 0;
+        }
+
+        /* Слой линий */
+        #edges-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1px;
+            height: 1px;
+            overflow: visible;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .edge-hit {
+            fill: none;
+            stroke: transparent;
+            stroke-width: 18px;
+            cursor: pointer;
+            pointer-events: stroke;
+        }
+
+        .edge-visible {
+            fill: none;
+            stroke: #2563eb;
+            stroke-width: 2.5px;
+            pointer-events: none;
+            transition: stroke 0.15s;
+        }
+
+        .edge-group:hover .edge-visible {
+            stroke: #ef4444;
+            stroke-width: 3px;
+        }
+
+        .edge-handle {
+            fill: #38bdf8;
+            stroke: #030612;
+            stroke-width: 2px;
+            cursor: move;
+            pointer-events: all;
+        }
+
+        .edge-handle:hover {
+            fill: #ffffff;
+            r: 7;
+        }
+
+        #temp-line {
+            fill: none;
+            stroke: #38bdf8;
+            stroke-width: 2.5px;
+            stroke-dasharray: 6 4;
+            pointer-events: none;
+        }
+
+        /* Карточки узлов */
+        #nodes-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 2;
+        }
+
+        .node-card {
+            position: absolute;
+            width: 240px;
+            background: #070d1f;
+            border: 1.5px solid #1e3a8a;
+            border-radius: 10px;
+            padding: 10px 14px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.75);
+            cursor: move;
+            transition: border-color 0.15s, box-shadow 0.15s, opacity 0.2s;
+        }
+
+        .node-card:hover {
+            border-color: #38bdf8;
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+            z-index: 10;
+        }
+
+        .node-card.root {
+            border-color: #38bdf8;
+            background: #0a142e;
+        }
+
+        .node-card.dimmed {
+            opacity: 0.2;
+        }
+
+        .node-card.highlighted {
+            border-color: #facc15;
+            box-shadow: 0 0 22px rgba(250, 204, 21, 0.45);
+            z-index: 15;
+        }
+
+        .node-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .status-badge {
+            font-size: 0.68rem;
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-weight: 600;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .status-plan { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid #334155; }
+        .status-work { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid #92400e; }
+        .status-done { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid #065f46; }
+
+        .node-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #f8fafc;
+            line-height: 1.3;
+            outline: none;
+            cursor: text;
+            user-select: text;
+            word-break: break-word;
+        }
+
+        .node-title:focus {
+            background: rgba(255, 255, 255, 0.07);
+            border-radius: 4px;
+            padding: 2px 4px;
+        }
+
+        /* Описание и кнопки открываются при наведении или фокусе */
+        .node-details {
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+            transition: max-height 0.22s ease, opacity 0.2s ease, margin-top 0.2s ease;
+        }
+
+        .node-card:hover .node-details,
+        .node-card:focus-within .node-details {
+            max-height: 220px;
+            opacity: 1;
+            margin-top: 8px;
+        }
+
+        .node-desc {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            line-height: 1.4;
+            outline: none;
+            cursor: text;
+            user-select: text;
+            padding: 4px;
+            border-radius: 4px;
+            background: rgba(3, 6, 18, 0.6);
+            border: 1px solid #172554;
+            min-height: 36px;
+        }
+
+        .node-actions {
+            display: flex;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .btn-mini {
+            background: #172554;
+            color: #93c5fd;
+            border: 1px solid #1e3a8a;
+            border-radius: 5px;
+            padding: 4px 8px;
+            font-size: 0.72rem;
+            cursor: pointer;
+        }
+
+        .btn-mini:hover {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .btn-del {
+            background: rgba(127, 29, 29, 0.35);
+            color: #fca5a5;
+            border-color: #7f1d1d;
+            margin-left: auto;
+        }
+
+        .btn-del:hover {
+            background: #dc2626;
+            color: #ffffff;
+        }
+
+        /* Порты для соединения ветвей */
+        .port {
+            position: absolute;
+            top: 50%;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #0f172a;
+            border: 2.5px solid #38bdf8;
+            transform: translateY(-50%);
+            cursor: crosshair;
+            z-index: 5;
+            transition: transform 0.12s, background 0.12s;
+        }
+
+        .port:hover {
+            background: #38bdf8;
+            transform: translateY(-50%) scale(1.25);
+        }
+
+        .port-in { left: -8px; }
+        .port-out { right: -8px; }
+
+        /* Верхняя панель управления */
+        .hud-top {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            z-index: 100;
+            background: rgba(7, 13, 31, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid #1e3a8a;
+            border-radius: 12px;
+            padding: 12px 16px;
+            max-width: 340px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+        }
+
+        .hud-top h1 {
+            font-size: 0.95rem;
+            color: #38bdf8;
+            margin-bottom: 6px;
+        }
+
+        .hud-hint {
+            font-size: 0.74rem;
+            color: #94a3b8;
+            line-height: 1.4;
+            margin-bottom: 10px;
+        }
+
+        .hud-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .btn-hud {
+            background: #172554;
+            color: #e2e8f0;
+            border: 1px solid #2563eb;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+
+        .btn-hud:hover {
+            background: #2563eb;
+            color: #fff;
+        }
+
+        .btn-primary {
+            background: #2563eb;
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            background: #3b82f6;
+        }
+
+        #dirty-indicator {
+            font-size: 0.72rem;
+            color: #fbbf24;
+            display: none;
+            margin-left: 4px;
+        }
+
+        /* Нижний правый прямоугольник с раскрытием вверх */
+        .hud-bottom-right {
+            position: fixed;
+            bottom: 16px;
+            right: 16px;
+            z-index: 100;
+            background: rgba(7, 13, 31, 0.92);
+            backdrop-filter: blur(10px);
+            border: 1px solid #1e3a8a;
+            border-radius: 12px;
+            padding: 10px 14px;
+            width: 250px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+        }
+
+        .expand-panel {
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+            transition: max-height 0.25s ease, opacity 0.2s ease, margin-bottom 0.2s ease;
+        }
+
+        .hud-bottom-right:hover .expand-panel,
+        .hud-bottom-right:focus-within .expand-panel {
+            max-height: 260px;
+            opacity: 1;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #1e3a8a;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.76rem;
+            color: #94a3b8;
+            margin-bottom: 8px;
+        }
+
+        .stats-row span b {
+            color: #38bdf8;
+        }
+
+        #search-input {
+            width: 100%;
+            background: #030612;
+            border: 1px solid #1e3a8a;
+            border-radius: 6px;
+            padding: 6px 8px;
+            color: #f8fafc;
+            font-size: 0.78rem;
+            outline: none;
+            user-select: text;
+        }
+
+        #search-input:focus {
+            border-color: #38bdf8;
+        }
+
+        #search-suggestions {
+            margin-top: 6px;
+            max-height: 130px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .suggestion-item {
+            font-size: 0.75rem;
+            padding: 5px 7px;
+            border-radius: 5px;
+            background: rgba(23, 37, 84, 0.5);
+            color: #cbd5e1;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .suggestion-item:hover, .suggestion-item.active {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .suggestion-item mark {
+            background: transparent;
+            color: #38bdf8;
+            font-weight: 700;
+        }
+
+        .suggestion-item:hover mark, .suggestion-item.active mark {
+            color: #fef08a;
+        }
+
+        .zoom-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .zoom-btn {
+            background: #172554;
+            color: #e2e8f0;
+            border: 1px solid #1e3a8a;
+            border-radius: 6px;
+            width: 30px;
+            height: 28px;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        .zoom-btn:hover {
+            background: #2563eb;
+        }
+
+        #zoom-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+
+        .btn-center {
+            background: #172554;
+            color: #93c5fd;
+            border: 1px solid #1e3a8a;
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            cursor: pointer;
+        }
+
+        .btn-center:hover {
+            background: #2563eb;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="hud-top">
+        <h1>План проекта и архитектура кода</h1>
+        <div class="hud-hint">
+            • Зажми фон, чтобы двигать камеру; колёсико — масштаб<br>
+            • Тяни блок за корпус; тяни от правой точки (●) к левой для связи<br>
+            • Тяни голубую точку в центре линии для изгиба; клик по линии — удалить
+        </div>
+        <div class="hud-buttons">
+            <button class="btn-hud btn-primary" id="btn-add-node">+ Новый блок</button>
+            <button class="btn-hud" id="btn-save-local">Сохранить</button>
+            <button class="btn-hud" id="btn-export">В файл</button>
+            <button class="btn-hud" id="btn-import">Загрузить</button>
+            <button class="btn-hud" id="btn-reset">Сброс</button>
+            <span id="dirty-indicator">● Не сохранено</span>
+        </div>
+        <input type="file" id="file-input" accept=".json" style="display: none;">
+    </div>
+
+    <div id="viewport">
+        <div id="world">
+            <svg id="edges-layer">
+                <g id="edges-group"></g>
+                <path id="temp-line" d=""></path>
+            </svg>
+            <div id="nodes-layer"></div>
+        </div>
+    </div>
+
+    <div class="hud-bottom-right">
+        <div class="expand-panel">
+            <div class="stats-row">
+                <span>Узлов: <b id="stat-nodes">0</b></span>
+                <span>Ветвей: <b id="stat-edges">0</b></span>
+            </div>
+            <input type="text" id="search-input" placeholder="Поиск блока по названию...">
+            <div id="search-suggestions"></div>
+        </div>
+        <div class="zoom-controls">
+            <button class="zoom-btn" id="btn-zoom-out">−</button>
+            <span id="zoom-label">100%</span>
+            <button class="zoom-btn" id="btn-zoom-in">+</button>
+            <button class="btn-center" id="btn-center">Центр</button>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'project_tree_graph_v13';
+
+        const defaultState = {
+            camera: { x: 420, y: 320, scale: 1 },
+            nodes: [
+                {
+                    id: 'n1',
+                    x: -140,
+                    y: -40,
+                    title: 'Ядро проекта (Main)',
+                    desc: 'Точка входа в программу и запуск главного цикла.',
+                    status: 'done',
+                    isRoot: true
+                },
+                {
+                    id: 'n2',
+                    x: 200,
+                    y: -120,
+                    title: 'Логика и контроллер',
+                    desc: 'Обработка событий, управление и расчёты.',
+                    status: 'work',
+                    isRoot: false
+                },
+                {
+                    id: 'n3',
+                    x: 200,
+                    y: 60,
+                    title: 'Система сохранений',
+                    desc: 'Запись и чтение прогресса в JSON.',
+                    status: 'plan',
+                    isRoot: false
+                }
+            ],
+            edges: [
+                { id: 'e1', from: 'n1', to: 'n2', ox: 0, oy: 0 },
+                { id: 'e2', from: 'n1', to: 'n3', ox: 0, oy: 0 }
+            ]
+        };
+
+        let state = JSON.parse(JSON.stringify(defaultState));
+        let isDirty = false;
+
+        const viewport = document.getElementById('viewport');
+        const world = document.getElementById('world');
+        const nodesLayer = document.getElementById('nodes-layer');
+        const edgesGroup = document.getElementById('edges-group');
+        const tempLine = document.getElementById('temp-line');
+        const zoomLabel = document.getElementById('zoom-label');
+        const dirtyIndicator = document.getElementById('dirty-indicator');
+        const statNodes = document.getElementById('stat-nodes');
+        const statEdges = document.getElementById('stat-edges');
+        const searchInput = document.getElementById('search-input');
+        const searchSuggestions = document.getElementById('search-suggestions');
+
+        let activeAction = null;
+        let dragTarget = null;
+        let dragStartMouse = { x: 0, y: 0 };
+        let dragStartPos = { x: 0, y: 0 };
+        let connectFromId = null;
+        let selectedSuggestionIndex = -1;
+
+        function markDirty() {
+            isDirty = true;
+            dirtyIndicator.style.display = 'inline';
+        }
+
+        function clearDirty() {
+            isDirty = false;
+            dirtyIndicator.style.display = 'none';
+        }
+
+        function normalizeState(raw) {
+            if (!raw || !Array.isArray(raw.nodes)) return JSON.parse(JSON.stringify(defaultState));
+            const cam = raw.camera || { x: 400, y: 300, scale: 1 };
+            const nodes = raw.nodes.map((n, idx) => ({
+                id: String(n.id || ('n_' + Date.now() + '_' + idx)),
+                x: Number.isFinite(Number(n.x)) ? Number(n.x) : 0,
+                y: Number.isFinite(Number(n.y)) ? Number(n.y) : 0,
+                title: typeof n.title === 'string' ? n.title : 'Блок',
+                desc: typeof n.desc === 'string' ? n.desc : '',
+                status: ['plan', 'work', 'done'].includes(n.status) ? n.status : 'plan',
+                isRoot: Boolean(n.isRoot)
+            }));
+            const nodeIds = new Set(nodes.map(n => n.id));
+            const edges = (Array.isArray(raw.edges) ? raw.edges : [])
+                .filter(e => e && nodeIds.has(String(e.from)) && nodeIds.has(String(e.to)))
+                .map((e, idx) => ({
+                    id: String(e.id || ('e_' + Date.now() + '_' + idx)),
+                    from: String(e.from),
+                    to: String(e.to),
+                    ox: Number.isFinite(Number(e.ox)) ? Number(e.ox) : 0,
+                    oy: Number.isFinite(Number(e.oy)) ? Number(e.oy) : 0
+                }));
+            return {
+                camera: {
+                    x: Number.isFinite(Number(cam.x)) ? Number(cam.x) : 400,
+                    y: Number.isFinite(Number(cam.y)) ? Number(cam.y) : 300,
+                    scale: Number.isFinite(Number(cam.scale)) && Number(cam.scale) > 0.05 ? Number(cam.scale) : 1
+                },
+                nodes,
+                edges
+            };
+        }
+
+        function loadFromLocal() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    state = normalizeState(JSON.parse(saved));
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function saveToLocal() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                clearDirty();
+            } catch (err) {
+                alert('Не удалось сохранить в память браузера: ' + err.message);
+            }
+        }
+
+        function updateCameraTransform() {
+            const { x, y, scale } = state.camera;
+            world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+            const gridSize = 32 * scale;
+            viewport.style.backgroundSize = `${gridSize}px ${gridSize}px`;
+            viewport.style.backgroundPosition = `${x}px ${y}px`;
+            zoomLabel.textContent = Math.round(scale * 100) + '%';
+        }
+
+        function screenToWorld(clientX, clientY) {
+            const rect = viewport.getBoundingClientRect();
+            return {
+                x: (clientX - rect.left - state.camera.x) / state.camera.scale,
+                y: (clientY - rect.top - state.camera.y) / state.camera.scale
+            };
+        }
+
+        function getNodePorts(node) {
+            const el = document.querySelector(`.node-card[data-id="${node.id}"]`);
+            const w = el ? el.offsetWidth : 240;
+            const h = el ? el.offsetHeight : 64;
+            return {
+                inX: node.x,
+                inY: node.y + h / 2,
+                outX: node.x + w,
+                outY: node.y + h / 2
+            };
+        }
+
+        function computeBezier(x1, y1, x2, y2, ox, oy) {
+            const dx = Math.abs(x2 - x1);
+            const curve = Math.max(60, dx * 0.45);
+            const c1x = x1 + curve + ox;
+            const c1y = y1 + oy;
+            const c2x = x2 - curve + ox;
+            const c2y = y2 + oy;
+            const midX = 0.125 * x1 + 0.375 * c1x + 0.375 * c2x + 0.125 * x2;
+            const midY = 0.125 * y1 + 0.375 * c1y + 0.375 * c2y + 0.125 * y2;
+            return {
+                d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
+                midX,
+                midY
+            };
+        }
+
+        function renderEdges() {
+            edgesGroup.innerHTML = '';
+            const nodeMap = new Map(state.nodes.map(n => [n.id, n]));
+
+            state.edges.forEach(edge => {
+                const fromNode = nodeMap.get(edge.from);
+                const toNode = nodeMap.get(edge.to);
+                if (!fromNode || !toNode) return;
+
+                const p1 = getNodePorts(fromNode);
+                const p2 = getNodePorts(toNode);
+                const bez = computeBezier(p1.outX, p1.outY, p2.inX, p2.inY, edge.ox || 0, edge.oy || 0);
+
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('class', 'edge-group');
+
+                const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                hitPath.setAttribute('class', 'edge-hit');
+                hitPath.setAttribute('d', bez.d);
+                hitPath.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    state.edges = state.edges.filter(item => item.id !== edge.id);
+                    markDirty();
+                    renderEdges();
+                    updateStats();
+                });
+
+                const visPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                visPath.setAttribute('class', 'edge-visible');
+                visPath.setAttribute('d', bez.d);
+
+                const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                handle.setAttribute('class', 'edge-handle');
+                handle.setAttribute('cx', bez.midX);
+                handle.setAttribute('cy', bez.midY);
+                handle.setAttribute('r', '5.5');
+
+                handle.addEventListener('mousedown', (e) => {
+                    e.stopPropagation();
+                    activeAction = 'drag-edge';
+                    dragTarget = edge;
+                    dragStartMouse = { x: e.clientX, y: e.clientY };
+                    dragStartPos = { x: edge.ox || 0, y: edge.oy || 0 };
+                });
+
+                handle.addEventListener('dblclick', (e) => {
+                    e.stopPropagation();
+                    edge.ox = 0;
+                    edge.oy = 0;
+                    markDirty();
+                    renderEdges();
+                });
+
+                g.appendChild(hitPath);
+                g.appendChild(visPath);
+                g.appendChild(handle);
+                edgesGroup.appendChild(g);
+            });
+        }
+
+        function getStatusMeta(status) {
+            if (status === 'work') return { text: 'В работе', cls: 'status-work', next: 'done' };
+            if (status === 'done') return { text: 'Готово', cls: 'status-done', next: 'plan' };
+            return { text: 'В планах', cls: 'status-plan', next: 'work' };
+        }
+
+        function renderNodes() {
+            nodesLayer.innerHTML = '';
+
+            state.nodes.forEach(node => {
+                const card = document.createElement('div');
+                card.className = 'node-card' + (node.isRoot ? ' root' : '');
+                card.dataset.id = node.id;
+                card.style.left = node.x + 'px';
+                card.style.top = node.y + 'px';
+
+                const st = getStatusMeta(node.status);
+
+                card.innerHTML = `
+                    <div class="port port-in" title="Вход ветви"></div>
+                    <div class="port port-out" title="Потяните к другому блоку"></div>
+                    <div class="node-header">
+                        <span class="status-badge ${st.cls}">${st.text}</span>
+                    </div>
+                    <div class="node-title" contenteditable="true" spellcheck="false"></div>
+                    <div class="node-details">
+                        <div class="node-desc" contenteditable="true" spellcheck="false"></div>
+                        <div class="node-actions">
+                            <button class="btn-mini btn-branch">+ Ветвь</button>
+                            ${node.isRoot ? '' : '<button class="btn-mini btn-del">✕</button>'}
+                        </div>
+                    </div>
+                `;
+
+                const titleEl = card.querySelector('.node-title');
+                const descEl = card.querySelector('.node-desc');
+                const statusEl = card.querySelector('.status-badge');
+                const portIn = card.querySelector('.port-in');
+                const portOut = card.querySelector('.port-out');
+                const btnBranch = card.querySelector('.btn-branch');
+                const btnDel = card.querySelector('.btn-del');
+
+                titleEl.textContent = node.title;
+                descEl.textContent = node.desc;
+
+                // Останавливаем всплытие мыши на текстовых полях и кнопках, чтобы не мешать редактированию
+                [titleEl, descEl].forEach(el => {
+                    el.addEventListener('mousedown', (e) => e.stopPropagation());
+                });
+
+                titleEl.addEventListener('input', () => {
+                    node.title = titleEl.textContent;
+                    markDirty();
+                    renderEdges();
+                    updateSearchSuggestions();
+                });
+
+                descEl.addEventListener('input', () => {
+                    node.desc = descEl.textContent;
+                    markDirty();
+                });
+
+                statusEl.addEventListener('mousedown', (e) => e.stopPropagation());
+                statusEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    node.status = getStatusMeta(node.status).next;
+                    markDirty();
+                    renderAll();
+                });
+
+                btnBranch.addEventListener('mousedown', (e) => e.stopPropagation());
+                btnBranch.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    createChildBranch(node);
+                });
+
+                if (btnDel) {
+                    btnDel.addEventListener('mousedown', (e) => e.stopPropagation());
+                    btnDel.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        state.nodes = state.nodes.filter(n => n.id !== node.id);
+                        state.edges = state.edges.filter(edge => edge.from !== node.id && edge.to !== node.id);
+                        markDirty();
+                        renderAll();
+                    });
+                }
+
+                // Соединение от выходного порта
+                portOut.addEventListener('mousedown', (e) => {
+                    e.stopPropagation();
+                    activeAction = 'connect';
+                    connectFromId = node.id;
+                    const p = getNodePorts(node);
+                    tempLine.setAttribute('d', `M ${p.outX} ${p.outY} L ${p.outX} ${p.outY}`);
+                });
+
+                // Завершение соединения на входном порте
+                portIn.addEventListener('mouseup', (e) => {
+                    e.stopPropagation();
+                    if (activeAction === 'connect' && connectFromId && connectFromId !== node.id) {
+                        const exists = state.edges.some(edge => edge.from === connectFromId && edge.to === node.id);
+                        if (!exists) {
+                            state.edges.push({
+                                id: 'e_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                                from: connectFromId,
+                                to: node.id,
+                                ox: 0,
+                                oy: 0
+                            });
+                            markDirty();
+                        }
+                    }
+                    activeAction = null;
+                    connectFromId = null;
+                    tempLine.setAttribute('d', '');
+                    renderEdges();
+                    updateStats();
+                });
+
+                // Перетаскивание карточки
+                card.addEventListener('mousedown', (e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    activeAction = 'drag-node';
+                    dragTarget = node;
+                    dragStartMouse = { x: e.clientX, y: e.clientY };
+                    dragStartPos = { x: node.x, y: node.y };
+                });
+
+                nodesLayer.appendChild(card);
+            });
+        }
+
+        function createChildBranch(parentNode) {
+            const siblings = state.edges.filter(e => e.from === parentNode.id).length;
+            const newId = 'n_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+            const newNode = {
+                id: newId,
+                x: parentNode.x + 320,
+                y: parentNode.y + siblings * 90,
+                title: 'Новая ветвь',
+                desc: 'Опишите смысл кода или этап плана...',
+                status: 'plan',
+                isRoot: false
+            };
+            state.nodes.push(newNode);
+            state.edges.push({
+                id: 'e_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                from: parentNode.id,
+                to: newId,
+                ox: 0,
+                oy: 0
+            });
+            markDirty();
+            renderAll();
+        }
+
+        function updateStats() {
+            statNodes.textContent = state.nodes.length;
+            statEdges.textContent = state.edges.length;
+        }
+
+        function renderAll() {
+            updateCameraTransform();
+            renderNodes();
+            renderEdges();
+            updateStats();
+            applySearchHighlight(searchInput.value);
+        }
+
+        // Движение камеры и глобальные события мыши
+        viewport.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            activeAction = 'pan';
+            dragStartMouse = { x: e.clientX, y: e.clientY };
+            dragStartPos = { x: state.camera.x, y: state.camera.y };
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!activeAction) return;
+
+            if (activeAction === 'pan') {
+                state.camera.x = dragStartPos.x + (e.clientX - dragStartMouse.x);
+                state.camera.y = dragStartPos.y + (e.clientY - dragStartMouse.y);
+                updateCameraTransform();
+            } else if (activeAction === 'drag-node' && dragTarget) {
+                const dx = (e.clientX - dragStartMouse.x) / state.camera.scale;
+                const dy = (e.clientY - dragStartMouse.y) / state.camera.scale;
+                dragTarget.x = Math.round(dragStartPos.x + dx);
+                dragTarget.y = Math.round(dragStartPos.y + dy);
+                const el = document.querySelector(`.node-card[data-id="${dragTarget.id}"]`);
+                if (el) {
+                    el.style.left = dragTarget.x + 'px';
+                    el.style.top = dragTarget.y + 'px';
+                }
+                markDirty();
+                renderEdges();
+            } else if (activeAction === 'drag-edge' && dragTarget) {
+                const dx = (e.clientX - dragStartMouse.x) / state.camera.scale;
+                const dy = (e.clientY - dragStartMouse.y) / state.camera.scale;
+                dragTarget.ox = Math.round(dragStartPos.x + dx);
+                dragTarget.oy = Math.round(dragStartPos.y + dy);
+                markDirty();
+                renderEdges();
+            } else if (activeAction === 'connect' && connectFromId) {
+                const fromNode = state.nodes.find(n => n.id === connectFromId);
+                if (fromNode) {
+                    const p1 = getNodePorts(fromNode);
+                    const mouseW = screenToWorld(e.clientX, e.clientY);
+                    const bez = computeBezier(p1.outX, p1.outY, mouseW.x, mouseW.y, 0, 0);
+                    tempLine.setAttribute('d', bez.d);
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (activeAction === 'connect') {
+                tempLine.setAttribute('d', '');
+            }
+            activeAction = null;
+            dragTarget = null;
+            connectFromId = null;
+        });
+
+        // Зум колёсиком мыши относительно курсора
+        viewport.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = viewport.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+            const newScale = Math.min(2.5, Math.max(0.15, state.camera.scale * zoomFactor));
+
+            state.camera.x = mouseX - (mouseX - state.camera.x) * (newScale / state.camera.scale);
+            state.camera.y = mouseY - (mouseY - state.camera.y) * (newScale / state.camera.scale);
+            state.camera.scale = newScale;
+
+            updateCameraTransform();
+        }, { passive: false });
+
+        // Кнопки верхней панели
+        document.getElementById('btn-add-node').addEventListener('click', () => {
+            const centerW = screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+            state.nodes.push({
+                id: 'n_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                x: Math.round(centerW.x - 120),
+                y: Math.round(centerW.y - 30),
+                title: 'Новый блок',
+                desc: 'Опишите смысл кода и задачу этого блока...',
+                status: 'plan',
+                isRoot: false
+            });
+            markDirty();
+            renderAll();
+        });
+
+        document.getElementById('btn-save-local').addEventListener('click', saveToLocal);
+
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+                e.preventDefault();
+                saveToLocal();
+            }
+        });
+
+        document.getElementById('btn-export').addEventListener('click', () => {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'project-tree.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        const fileInput = document.getElementById('file-input');
+        document.getElementById('btn-import').addEventListener('click', () => {
+            fileInput.value = '';
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    state = normalizeState(parsed);
+                    markDirty();
+                    renderAll();
+                } catch (err) {
+                    alert('Ошибка чтения JSON файла: ' + err.message);
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            if (!confirm('Сбросить схему к начальному состоянию?')) return;
+            state = JSON.parse(JSON.stringify(defaultState));
+            markDirty();
+            renderAll();
+        });
+
+        // Кнопки масштаба и центрирования
+        document.getElementById('btn-zoom-in').addEventListener('click', () => {
+            state.camera.scale = Math.min(2.5, state.camera.scale * 1.15);
+            updateCameraTransform();
+        });
+
+        document.getElementById('btn-zoom-out').addEventListener('click', () => {
+            state.camera.scale = Math.max(0.15, state.camera.scale / 1.15);
+            updateCameraTransform();
+        });
+
+        document.getElementById('btn-center').addEventListener('click', () => {
+            if (state.nodes.length === 0) return;
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            state.nodes.forEach(n => {
+                minX = Math.min(minX, n.x);
+                minY = Math.min(minY, n.y);
+                maxX = Math.max(maxX, n.x + 240);
+                maxY = Math.max(maxY, n.y + 80);
+            });
+            const cx = (minX + maxX) / 2;
+            const cy = (minY + maxY) / 2;
+            state.camera.x = window.innerWidth / 2 - cx * state.camera.scale;
+            state.camera.y = window.innerHeight / 2 - cy * state.camera.scale;
+            updateCameraTransform();
+        });
+
+        // Поиск и живые подсказки по буквам
+        function focusNode(node) {
+            state.camera.scale = Math.max(state.camera.scale, 0.85);
+            state.camera.x = window.innerWidth / 2 - (node.x + 120) * state.camera.scale;
+            state.camera.y = window.innerHeight / 2 - (node.y + 35) * state.camera.scale;
+            updateCameraTransform();
+        }
+
+        function applySearchHighlight(query) {
+            const q = query.trim().toLowerCase();
+            document.querySelectorAll('.node-card').forEach(card => {
+                const node = state.nodes.find(n => n.id === card.dataset.id);
+                if (!node) return;
+                if (!q) {
+                    card.classList.remove('dimmed', 'highlighted');
+                } else {
+                    const match = node.title.toLowerCase().includes(q) || node.desc.toLowerCase().includes(q);
+                    card.classList.toggle('highlighted', match);
+                    card.classList.toggle('dimmed', !match);
+                }
+            });
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function highlightLetters(text, q) {
+            const idx = text.toLowerCase().indexOf(q);
+            if (idx === -1) return escapeHtml(text);
+            return escapeHtml(text.slice(0, idx)) +
+                '<mark>' + escapeHtml(text.slice(idx, idx + q.length)) + '</mark>' +
+                escapeHtml(text.slice(idx + q.length));
+        }
+
+        function updateSearchSuggestions() {
+            const q = searchInput.value.trim().toLowerCase();
+            searchSuggestions.innerHTML = '';
+            selectedSuggestionIndex = -1;
+            if (!q) return;
+
+            const matches = state.nodes
+                .filter(n => n.title.toLowerCase().includes(q))
+                .sort((a, b) => {
+                    const aStarts = a.title.toLowerCase().startsWith(q) ? 0 : 1;
+                    const bStarts = b.title.toLowerCase().startsWith(q) ? 0 : 1;
+                    return aStarts - bStarts;
+                })
+                .slice(0, 8);
+
+            matches.forEach((node, idx) => {
+                const item = document.createElement('div');
+                item.className = 'suggestion-item';
+                item.innerHTML = highlightLetters(node.title, q);
+                item.addEventListener('click', () => {
+                    searchInput.value = node.title;
+                    applySearchHighlight(node.title);
+                    focusNode(node);
+                    searchSuggestions.innerHTML = '';
+                });
+                searchSuggestions.appendChild(item);
+            });
+        }
+
+        searchInput.addEventListener('input', () => {
+            applySearchHighlight(searchInput.value);
+            updateSearchSuggestions();
+        });
+
+        searchInput.addEventListener('keydown', (e) => {
+            const items = Array.from(searchSuggestions.querySelectorAll('.suggestion-item'));
+            if (!items.length) return;
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                selectedSuggestionIndex = (selectedSuggestionIndex + 1) % items.length;
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                selectedSuggestionIndex = (selectedSuggestionIndex - 1 + items.length) % items.length;
+            } else if (e.key === 'Enter' && selectedSuggestionIndex >= 0) {
+                e.preventDefault();
+                items[selectedSuggestionIndex].click();
+                return;
+            } else {
+                return;
+            }
+            items.forEach((el, i) => el.classList.toggle('active', i === selectedSuggestionIndex));
+        });
+
+        window.addEventListener('beforeunload', (e) => {
+            if (isDirty) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+
+        // Инициализация
+        loadFromLocal();
+        renderAll();
+    </script>
+</body>
+</html>
